@@ -1,7 +1,13 @@
 import { InputBuffer } from "./buffers";
 import type { FieldType, Infer } from "./schema";
 import type { ServerTransport } from "./transport";
-import type { OnJoinFn, OnLeaveFn, ServerBundle, TickFn } from "./types";
+import type {
+  OnJoinFn,
+  OnLeaveFn,
+  PlayerInput,
+  ServerBundle,
+  TickFn,
+} from "./types";
 
 // =============================================================================
 // Server Runtime
@@ -32,7 +38,7 @@ export class ServerRuntime<
 > {
   private readonly schema: S;
   private readonly inputSchema: I;
-  private readonly tickFn: TickFn<Infer<S>>;
+  private readonly tickFn: TickFn<Infer<S>, Infer<I>>;
   private readonly onJoinFn: OnJoinFn<Infer<S>>;
   private readonly onLeaveFn: OnLeaveFn<Infer<S>>;
   private readonly transport: ServerTransport;
@@ -171,7 +177,17 @@ export class ServerRuntime<
       this.pendingLeaves = [];
     }
 
-    this.tickFn(this.currentTick, this.state);
+    // Build inputs array for this tick, sorted by playerId for determinism
+    const inputs: PlayerInput<Infer<I>>[] = [];
+    for (const [playerId, buffer] of this.inputBuffers) {
+      const input = buffer.get(this.currentTick);
+      if (input !== undefined) {
+        inputs.push({ playerId, input });
+      }
+    }
+    inputs.sort((a, b) => a.playerId.localeCompare(b.playerId));
+
+    this.tickFn(this.currentTick, this.state, inputs);
     this.schema.assertValid(this.state);
 
     // Broadcast state to all players

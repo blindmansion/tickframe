@@ -2,7 +2,7 @@ import { InputBuffer, StateBuffer } from "./buffers";
 import { interpolate } from "./interpolation";
 import type { FieldType, Infer } from "./schema";
 import type { ClientTransport } from "./transport";
-import type { ClientBundle, RenderFn, TickFn } from "./types";
+import type { ClientBundle, PlayerInput, RenderFn, TickFn } from "./types";
 
 // =============================================================================
 // Client Runtime
@@ -46,7 +46,7 @@ export class ClientRuntime<
   private readonly schema: S;
   private readonly inputSchema: I;
   readonly playerId: string;
-  private readonly tickFn: TickFn<Infer<S>>;
+  private readonly tickFn: TickFn<Infer<S>, Infer<I>>;
   private readonly renderFn: RenderFn<Infer<S>, RenderContext>;
   private readonly renderContext: RenderContext;
   private readonly transport: ClientTransport;
@@ -117,7 +117,17 @@ export class ClientRuntime<
   doTick(): void {
     // Save current state as previous before advancing
     this.prevState = structuredClone(this.currState);
-    this.tickFn(this.currentTick, this.currState);
+
+    // Build inputs array for this tick (client only has local player's input)
+    const inputs: PlayerInput<Infer<I>>[] = [];
+    const localInput = this.inputBuffers
+      .get(this.playerId)
+      ?.get(this.currentTick);
+    if (localInput !== undefined) {
+      inputs.push({ playerId: this.playerId, input: localInput });
+    }
+
+    this.tickFn(this.currentTick, this.currState, inputs);
     this.schema.assertValid(this.currState);
 
     // Save state to buffer for rollback/reconciliation

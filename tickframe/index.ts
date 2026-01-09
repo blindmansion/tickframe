@@ -23,6 +23,7 @@ export type {
   DeveloperBundle,
   OnJoinFn,
   OnLeaveFn,
+  PlayerInput,
   RenderFn,
   ServerBundle,
   TickFn,

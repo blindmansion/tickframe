@@ -5,11 +5,24 @@ import type { FieldType, Infer } from "./schema";
 // =============================================================================
 
 /**
+ * A player's input for a given tick.
+ */
+export interface PlayerInput<I> {
+  playerId: string;
+  input: I;
+}
+
+/**
  * Tick function called each simulation step.
  * @param tick - The current tick number (0-indexed).
  * @param state - The current game state (mutate in place).
+ * @param inputs - Array of player inputs for this tick, sorted by playerId for determinism.
  */
-export type TickFn<T> = (tick: number, state: T) => void;
+export type TickFn<T, I> = (
+  tick: number,
+  state: T,
+  inputs: PlayerInput<I>[]
+) => void;
 
 /**
  * Render function called each frame.
@@ -64,7 +77,7 @@ export interface DeveloperBundle<
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>>;
+  tick: TickFn<Infer<S>, Infer<I>>;
 
   /**
    * The render function called each frame.
@@ -112,7 +125,7 @@ export interface ServerBundle<
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>>;
+  tick: TickFn<Infer<S>, Infer<I>>;
 
   /**
    * Called when a player joins the game.
@@ -156,7 +169,7 @@ export interface ClientBundle<
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>>;
+  tick: TickFn<Infer<S>, Infer<I>>;
 
   /**
    * The render function called each frame.
