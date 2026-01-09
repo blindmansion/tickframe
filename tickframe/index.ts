@@ -2,6 +2,7 @@
 export {
   array,
   boolean,
+  map,
   nested,
   number,
   schema,

@@ -44,6 +44,34 @@ function interpolateValue(
       // Snap at halfway - array interpolation is complex
       return t < 0.5 ? a : b;
     }
+    case "map": {
+      // Interpolate map entries by key
+      const mapA = a as Map<string, unknown>;
+      const mapB = b as Map<string, unknown>;
+      const result = new Map<string, unknown>();
+      const valueField = (field as { _value?: FieldType<unknown> })._value;
+
+      if (valueField) {
+        // Get all keys from both maps
+        const allKeys = new Set([...mapA.keys(), ...mapB.keys()]);
+        for (const key of allKeys) {
+          const valA = mapA.get(key);
+          const valB = mapB.get(key);
+
+          if (valA !== undefined && valB !== undefined) {
+            // Key exists in both - interpolate
+            result.set(key, interpolateValue(valueField, valA, valB, t));
+          } else if (valB !== undefined) {
+            // Key only in B - snap based on t
+            if (t >= 0.5) result.set(key, valB);
+          } else if (valA !== undefined) {
+            // Key only in A - snap based on t
+            if (t < 0.5) result.set(key, valA);
+          }
+        }
+      }
+      return result;
+    }
     case "object": {
       // Recursively interpolate each field
       const objA = a as Record<string, unknown>;

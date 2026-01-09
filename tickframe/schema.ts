@@ -29,6 +29,7 @@ function formatValue(value: unknown): string {
   if (typeof value === "number" || typeof value === "boolean")
     return String(value);
   if (Array.isArray(value)) return `array (length ${value.length})`;
+  if (value instanceof Map) return `Map (size ${value.size})`;
   if (typeof value === "object") return "object";
   return typeof value;
 }
@@ -48,7 +49,7 @@ type AnyInterpolateFn = (a: any, b: any, t: number) => any;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyValidateFn = (value: any) => boolean;
 
-type FieldKind = "number" | "string" | "boolean" | "array" | "object";
+type FieldKind = "number" | "string" | "boolean" | "array" | "object" | "map";
 
 export type FieldType<T> = {
   readonly _type: T;
@@ -389,6 +390,155 @@ export function array<F extends FieldType<unknown>>(
   itemField: F
 ): ArrayField<F["_type"]> {
   return new ArrayField(itemField as FieldType<F["_type"]>);
+}
+
+// =============================================================================
+// Map Field
+// =============================================================================
+
+class MapField<V> implements FieldType<Map<string, V>> {
+  readonly _type!: Map<string, V>;
+  readonly _kind = "map" as const;
+  readonly size = null; // Variable size
+  readonly _value: FieldType<V>;
+  _interpolate?: InterpolateFn<Map<string, V>>;
+  _validate?: ValidateFn<Map<string, V>>;
+  _validateMessage?: string;
+
+  constructor(valueField: FieldType<V>) {
+    this._value = valueField;
+  }
+
+  encode(
+    value: Map<string, V>,
+    view: DataView,
+    bytes: Uint8Array,
+    offset: number
+  ): number {
+    const start = offset;
+    view.setUint32(offset, value.size, true);
+    offset += 4;
+
+    // Sort keys for deterministic encoding
+    const sortedKeys = [...value.keys()].sort();
+    for (const key of sortedKeys) {
+      // Encode key (string)
+      const keyResult = textEncoder.encodeInto(key, bytes.subarray(offset + 4));
+      view.setUint32(offset, keyResult.written!, true);
+      offset += 4 + keyResult.written!;
+
+      // Encode value
+      offset += this._value.encode(value.get(key)!, view, bytes, offset);
+    }
+    return offset - start;
+  }
+
+  decode(
+    view: DataView,
+    bytes: Uint8Array,
+    offset: number
+  ): { value: Map<string, V>; bytesRead: number } {
+    const count = view.getUint32(offset, true);
+    let bytesRead = 4;
+    const result = new Map<string, V>();
+
+    for (let i = 0; i < count; i++) {
+      // Decode key (string)
+      const keyLen = view.getUint32(offset + bytesRead, true);
+      bytesRead += 4;
+      const keyBytes = bytes.subarray(
+        offset + bytesRead,
+        offset + bytesRead + keyLen
+      );
+      const key = textDecoder.decode(keyBytes);
+      bytesRead += keyLen;
+
+      // Decode value
+      const decoded = this._value.decode(view, bytes, offset + bytesRead);
+      result.set(key, decoded.value);
+      bytesRead += decoded.bytesRead;
+    }
+    return { value: result, bytesRead };
+  }
+
+  calcSize(value: Map<string, V>): number {
+    let size = 4; // count
+    for (const [key, val] of value) {
+      size += 4 + textEncoder.encode(key).length; // key
+      size += this._value.calcSize(val); // value
+    }
+    return size;
+  }
+
+  validate(value: unknown): value is Map<string, V> {
+    if (!(value instanceof Map)) {
+      return false;
+    }
+    // Validate each entry
+    for (const [key, val] of value) {
+      if (typeof key !== "string") {
+        return false;
+      }
+      if (!this._value.validate(val)) {
+        return false;
+      }
+    }
+    // Run custom validator if present
+    return this._validate ? this._validate(value as Map<string, V>) : true;
+  }
+
+  assertValid(value: unknown, path = ""): asserts value is Map<string, V> {
+    if (!(value instanceof Map)) {
+      throw new ValidationError(path, "Map", value);
+    }
+    // Validate each entry with keyed path
+    for (const [key, val] of value) {
+      if (typeof key !== "string") {
+        throw new ValidationError(
+          path ? `${path}[key]` : "[key]",
+          "string key",
+          key
+        );
+      }
+      this._value.assertValid(val, path ? `${path}["${key}"]` : `["${key}"]`);
+    }
+    // Run custom validator if present
+    if (this._validate && !this._validate(value as Map<string, V>)) {
+      const expected = this._validateMessage ?? "Map passing check()";
+      throw new ValidationError(path, expected, value);
+    }
+  }
+
+  interpolate(fn: InterpolateFn<Map<string, V>>): MapField<V> {
+    const clone = Object.create(this);
+    clone._interpolate = fn;
+    return clone;
+  }
+
+  check(fn: ValidateFn<Map<string, V>>, message?: string): MapField<V> {
+    const clone = Object.create(this);
+    clone._validate = fn;
+    clone._validateMessage = message;
+    return clone;
+  }
+}
+
+/**
+ * Creates a Map field type with string keys and values of the given type.
+ * Maps are encoded with sorted keys for deterministic serialization.
+ *
+ * @example
+ * ```ts
+ * const playerSchema = schema({ x: number(), y: number() });
+ * const gameSchema = schema({
+ *   players: map(playerSchema), // Map<string, { x: number, y: number }>
+ * });
+ * ```
+ */
+export function map<F extends FieldType<unknown>>(
+  valueField: F
+): MapField<F["_type"]> {
+  return new MapField(valueField as FieldType<F["_type"]>);
 }
 
 // =============================================================================
