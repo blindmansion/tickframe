@@ -22,6 +22,7 @@ export function toServerBundle<
     initialState: bundle.initialState,
     tick: bundle.tick,
     onJoin: bundle.onJoin,
+    onLeave: bundle.onLeave,
   };
 }
 

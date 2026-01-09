@@ -1,7 +1,7 @@
 import { InputBuffer } from "./buffers";
 import type { FieldType, Infer } from "./schema";
 import type { ServerTransport } from "./transport";
-import type { OnJoinFn, ServerBundle, TickFn } from "./types";
+import type { OnJoinFn, OnLeaveFn, ServerBundle, TickFn } from "./types";
 
 // =============================================================================
 // Server Runtime
@@ -34,6 +34,7 @@ export class ServerRuntime<
   private readonly inputSchema: I;
   private readonly tickFn: TickFn<Infer<S>>;
   private readonly onJoinFn: OnJoinFn<Infer<S>>;
+  private readonly onLeaveFn: OnLeaveFn<Infer<S>>;
   private readonly transport: ServerTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
@@ -43,8 +44,9 @@ export class ServerRuntime<
   private currentTick = 0;
   private state: Infer<S>;
 
-  // Buffered joins to process at next tick (for determinism)
+  // Buffered joins/leaves to process at next tick (for determinism)
   private pendingJoins: string[] = [];
+  private pendingLeaves: string[] = [];
 
   // Per-player input buffers (indexed by tick)
   private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
@@ -56,6 +58,7 @@ export class ServerRuntime<
     this.state = options.initialState;
     this.tickFn = options.tick;
     this.onJoinFn = options.onJoin;
+    this.onLeaveFn = options.onLeave;
     this.transport = options.transport;
 
     // Pre-allocate send buffer
@@ -102,6 +105,19 @@ export class ServerRuntime<
   }
 
   /**
+   * Buffer a player leave to be processed at the next tick.
+   * Leaves are sorted by playerId for deterministic processing.
+   * Removes the player's input buffer.
+   * @param playerId - The ID of the leaving player.
+   */
+  playerLeft(playerId: string): void {
+    this.pendingLeaves.push(playerId);
+
+    // Remove input buffer for this player
+    this.inputBuffers.delete(playerId);
+  }
+
+  /**
    * Get the input buffer for a specific player.
    * Returns undefined if the player hasn't joined.
    */
@@ -132,7 +148,7 @@ export class ServerRuntime<
 
   /**
    * Advance the simulation by one tick.
-   * Processes pending joins (sorted) before running the tick function.
+   * Processes pending joins and leaves (sorted) before running the tick function.
    * Broadcasts the updated state to all players.
    * @throws {ValidationError} If the tick function produces invalid state.
    */
@@ -144,6 +160,15 @@ export class ServerRuntime<
         this.onJoinFn(playerId, this.state);
       }
       this.pendingJoins = [];
+    }
+
+    // Process pending leaves in sorted order for determinism
+    if (this.pendingLeaves.length > 0) {
+      this.pendingLeaves.sort();
+      for (const playerId of this.pendingLeaves) {
+        this.onLeaveFn(playerId, this.state);
+      }
+      this.pendingLeaves = [];
     }
 
     this.tickFn(this.currentTick, this.state);

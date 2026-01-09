@@ -3,13 +3,7 @@ import { createClientRuntime, createServerRuntime } from "./buildRuntimes";
 import { toClientBundle, toServerBundle } from "./buildRuntimes";
 import type { ClientRuntime } from "./clientRuntime";
 import type { ServerRuntime } from "./serverRuntime";
-import type {
-  ClientTransport,
-  ClientTransportEvents,
-  ServerTransport,
-  ServerTransportEvents,
-  TransportState,
-} from "./transport";
+import type { ClientTransport, ServerTransport } from "./transport";
 import type { DeveloperBundle } from "./types";
 
 // =============================================================================
@@ -49,24 +43,17 @@ function createTestRenderContext<T>(): {
 // Mock Transports
 // =============================================================================
 
-type EventHandler<T> = T extends (...args: infer A) => void
-  ? (...args: A) => void
-  : never;
+type MessageHandler = (data: Uint8Array) => void;
 
 /**
  * Mock ClientTransport for testing.
  */
 class MockClientTransport implements ClientTransport {
-  state: TransportState = "open";
-  private handlers: Partial<{
-    [K in keyof ClientTransportEvents]: EventHandler<
-      ClientTransportEvents[K]
-    >[];
-  }> = {};
+  private handlers: MessageHandler[] = [];
 
   /** Called by test harness to deliver a message to this client */
   _receiveMessage(data: Uint8Array): void {
-    this.handlers.message?.forEach((h) => h(data));
+    this.handlers.forEach((h) => h(data));
   }
 
   /** Called when this client sends - wired to server by test harness */
@@ -77,47 +64,27 @@ class MockClientTransport implements ClientTransport {
     this._onSend?.(bytes);
   }
 
-  close(): void {
-    this.state = "closed";
-    this.handlers.close?.forEach((h) => h());
-  }
-
-  on<E extends keyof ClientTransportEvents>(
-    event: E,
-    handler: ClientTransportEvents[E]
-  ): void {
-    if (!this.handlers[event]) {
-      this.handlers[event] = [];
+  on(event: "message", handler: MessageHandler): void {
+    if (event === "message") {
+      this.handlers.push(handler);
     }
-    this.handlers[event]!.push(
-      handler as EventHandler<ClientTransportEvents[E]>
-    );
   }
 
-  off<E extends keyof ClientTransportEvents>(
-    event: E,
-    handler: ClientTransportEvents[E]
-  ): void {
-    const list = this.handlers[event];
-    if (list) {
-      const idx = list.indexOf(
-        handler as EventHandler<ClientTransportEvents[E]>
-      );
-      if (idx !== -1) list.splice(idx, 1);
+  off(event: "message", handler: MessageHandler): void {
+    if (event === "message") {
+      const idx = this.handlers.indexOf(handler);
+      if (idx !== -1) this.handlers.splice(idx, 1);
     }
   }
 }
+
+type ServerMessageHandler = (playerId: string, data: Uint8Array) => void;
 
 /**
  * Mock ServerTransport for testing.
  */
 class MockServerTransport implements ServerTransport {
-  state: TransportState = "open";
-  private handlers: Partial<{
-    [K in keyof ServerTransportEvents]: EventHandler<
-      ServerTransportEvents[K]
-    >[];
-  }> = {};
+  private handlers: ServerMessageHandler[] = [];
 
   /** Map of playerId -> client transport for sending messages */
   private clients = new Map<string, MockClientTransport>();
@@ -127,14 +94,14 @@ class MockServerTransport implements ServerTransport {
     this.clients.set(playerId, client);
   }
 
-  /** Called when a client sends a message to the server */
-  _receiveMessage(playerId: string, data: Uint8Array): void {
-    this.handlers.message?.forEach((h) => h(playerId, data));
+  /** Unregister a client transport */
+  _unregisterClient(playerId: string): void {
+    this.clients.delete(playerId);
   }
 
-  send(data: Uint8Array | ArrayBuffer): void {
-    // Send to all clients (alias for broadcast)
-    this.broadcast(data);
+  /** Called when a client sends a message to the server */
+  _receiveMessage(playerId: string, data: Uint8Array): void {
+    this.handlers.forEach((h) => h(playerId, data));
   }
 
   sendTo(playerId: string, data: Uint8Array | ArrayBuffer): void {
@@ -150,33 +117,16 @@ class MockServerTransport implements ServerTransport {
     }
   }
 
-  close(): void {
-    this.state = "closed";
-    this.handlers.close?.forEach((h) => h());
-  }
-
-  on<E extends keyof ServerTransportEvents>(
-    event: E,
-    handler: ServerTransportEvents[E]
-  ): void {
-    if (!this.handlers[event]) {
-      this.handlers[event] = [];
+  on(event: "message", handler: ServerMessageHandler): void {
+    if (event === "message") {
+      this.handlers.push(handler);
     }
-    this.handlers[event]!.push(
-      handler as EventHandler<ServerTransportEvents[E]>
-    );
   }
 
-  off<E extends keyof ServerTransportEvents>(
-    event: E,
-    handler: ServerTransportEvents[E]
-  ): void {
-    const list = this.handlers[event];
-    if (list) {
-      const idx = list.indexOf(
-        handler as EventHandler<ServerTransportEvents[E]>
-      );
-      if (idx !== -1) list.splice(idx, 1);
+  off(event: "message", handler: ServerMessageHandler): void {
+    if (event === "message") {
+      const idx = this.handlers.indexOf(handler);
+      if (idx !== -1) this.handlers.splice(idx, 1);
     }
   }
 }
@@ -219,6 +169,9 @@ export interface TestHarness<
 
   /** Trigger a player join (buffers for next server tick) */
   playerJoin(playerId: string): void;
+
+  /** Trigger a player leave (buffers for next server tick) */
+  playerLeave(playerId: string): void;
 }
 
 /**
@@ -288,6 +241,9 @@ export function createTestHarness<
     clients,
     playerJoin(playerId: string): void {
       server.playerJoined(playerId);
+    },
+    playerLeave(playerId: string): void {
+      server.playerLeft(playerId);
     },
   };
 }

@@ -25,6 +25,13 @@ export type RenderFn<T, Ctx> = (state: T, ctx: Ctx) => void;
  */
 export type OnJoinFn<T> = (playerId: string, state: T) => void;
 
+/**
+ * Called when a player leaves the game.
+ * @param playerId - The ID of the leaving player.
+ * @param state - The current game state (mutate to remove player).
+ */
+export type OnLeaveFn<T> = (playerId: string, state: T) => void;
+
 // =============================================================================
 // Developer Bundle
 // =============================================================================
@@ -68,6 +75,11 @@ export interface DeveloperBundle<
    * Called when a player joins the game.
    */
   onJoin: OnJoinFn<Infer<S>>;
+
+  /**
+   * Called when a player leaves the game.
+   */
+  onLeave: OnLeaveFn<Infer<S>>;
 }
 
 // =============================================================================
@@ -106,6 +118,11 @@ export interface ServerBundle<
    * Called when a player joins the game.
    */
   onJoin: OnJoinFn<Infer<S>>;
+
+  /**
+   * Called when a player leaves the game.
+   */
+  onLeave: OnLeaveFn<Infer<S>>;
 }
 
 // =============================================================================

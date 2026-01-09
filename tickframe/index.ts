@@ -15,19 +15,14 @@ export type { FieldType, Infer, InterpolateFn, ValidateFn } from "./schema";
 export { interpolate, lerp, lerpAngle, snap } from "./interpolation";
 
 // Transport
-export type {
-  ClientTransport,
-  ClientTransportEvents,
-  ServerTransport,
-  ServerTransportEvents,
-  TransportState,
-} from "./transport";
+export type { ClientTransport, ServerTransport } from "./transport";
 
 // Types and Bundles
 export type {
   ClientBundle,
   DeveloperBundle,
   OnJoinFn,
+  OnLeaveFn,
   RenderFn,
   ServerBundle,
   TickFn,
