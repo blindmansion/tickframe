@@ -1,10 +1,10 @@
 import type { FieldType } from "../schema";
 import { createClientRuntime, createServerRuntime } from "../buildRuntimes";
-import { toClientBundle, toServerBundle } from "../buildRuntimes";
+import { toClientDefinition, toServerDefinition } from "../buildRuntimes";
 import type { ClientRuntime } from "../clientRuntime";
 import type { ServerRuntime } from "../serverRuntime";
 import type { ClientTransport, ServerTransport } from "../transport";
-import type { DeveloperBundle } from "../types";
+import type { GameDefinition } from "../types";
 
 // =============================================================================
 // Mock Render Context
@@ -175,10 +175,10 @@ export interface TestHarness<
 }
 
 /**
- * Create a fully wired test harness from a DeveloperBundle.
+ * Create a fully wired test harness from a GameDefinition.
  * Sets up mock transports that simulate network communication.
  *
- * @param bundle - The complete game definition (must use TestRenderContext<T>)
+ * @param game - The complete game definition (must use TestRenderContext<T>)
  * @param playerIds - Array of player IDs to create clients for
  * @returns Test harness with server and client runtimes
  */
@@ -187,19 +187,19 @@ export function createTestHarness<
   I extends FieldType<unknown>,
   RenderResult
 >(
-  bundle: DeveloperBundle<S, I, TestRenderContext<RenderResult>>,
+  game: GameDefinition<S, I, TestRenderContext<RenderResult>>,
   playerIds: string[]
 ): TestHarness<S, I, RenderResult> {
   // Create server transport
   const serverTransport = new MockServerTransport();
 
   // Create server runtime
-  const serverBundle = toServerBundle(bundle);
-  const server = createServerRuntime(serverBundle, serverTransport);
+  const serverDef = toServerDefinition(game);
+  const server = createServerRuntime(serverDef, serverTransport);
 
   // Create client runtimes
   const clients: Record<string, TestClient<S, I, RenderResult>> = {};
-  const clientBundle = toClientBundle(bundle);
+  const clientDef = toClientDefinition(game);
 
   for (const playerId of playerIds) {
     // Create client transport
@@ -219,7 +219,7 @@ export function createTestHarness<
 
     // Create client runtime
     const runtime = createClientRuntime(
-      clientBundle,
+      clientDef,
       playerId,
       clientTransport,
       renderContext

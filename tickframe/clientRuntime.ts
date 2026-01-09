@@ -2,7 +2,7 @@ import { InputBuffer, StateBuffer } from "./buffers";
 import { interpolate } from "./interpolation";
 import type { FieldType, Infer } from "./schema";
 import type { ClientTransport } from "./transport";
-import type { ClientBundle, PlayerInput, RenderFn, TickFn } from "./types";
+import type { ClientDefinition, PlayerInput, RenderFn, TickFn } from "./types";
 
 // =============================================================================
 // Client Runtime
@@ -15,7 +15,7 @@ export type ClientRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
   RenderContext
-> = ClientBundle<S, I, RenderContext> & {
+> = ClientDefinition<S, I, RenderContext> & {
   /**
    * The player ID for this client.
    */

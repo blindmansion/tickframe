@@ -46,15 +46,15 @@ export type OnJoinFn<T> = (playerId: string, state: T) => void;
 export type OnLeaveFn<T> = (playerId: string, state: T) => void;
 
 // =============================================================================
-// Developer Bundle
+// Game Definition
 // =============================================================================
 
 /**
  * Everything a developer defines for their game.
  * This is the complete game definition that can be split into
- * ServerBundle and ClientBundle.
+ * ServerDefinition and ClientDefinition.
  */
-export interface DeveloperBundle<
+export interface GameDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
   RenderContext
@@ -96,14 +96,14 @@ export interface DeveloperBundle<
 }
 
 // =============================================================================
-// Server Bundle
+// Server Definition
 // =============================================================================
 
 /**
- * The subset of DeveloperBundle needed for the server.
+ * The subset of GameDefinition needed for the server.
  * Contains simulation logic but no rendering.
  */
-export interface ServerBundle<
+export interface ServerDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>
 > {
@@ -139,14 +139,14 @@ export interface ServerBundle<
 }
 
 // =============================================================================
-// Client Bundle
+// Client Definition
 // =============================================================================
 
 /**
- * The subset of DeveloperBundle needed for the client.
+ * The subset of GameDefinition needed for the client.
  * Contains simulation and rendering logic.
  */
-export interface ClientBundle<
+export interface ClientDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
   RenderContext

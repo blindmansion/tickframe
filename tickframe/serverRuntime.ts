@@ -5,7 +5,7 @@ import type {
   OnJoinFn,
   OnLeaveFn,
   PlayerInput,
-  ServerBundle,
+  ServerDefinition,
   TickFn,
 } from "./types";
 
@@ -22,7 +22,7 @@ const SEND_BUFFER_SIZE = 4096;
 export type ServerRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>
-> = ServerBundle<S, I> & {
+> = ServerDefinition<S, I> & {
   /**
    * The transport for network communication.
    */

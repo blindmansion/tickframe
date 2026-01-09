@@ -4,7 +4,7 @@ import {
   createTestHarness,
   type TestRenderContext,
 } from "../tickframe/testing";
-import type { DeveloperBundle } from "../tickframe/types";
+import type { GameDefinition } from "../tickframe/types";
 
 // =============================================================================
 // Minimal Test Game
@@ -28,7 +28,7 @@ type GameState = typeof gameSchema._type;
 type Input = typeof inputSchema._type;
 type RenderResult = { tick: number; playerCount: number };
 
-function createTestBundle(): DeveloperBundle<
+function createTestGame(): GameDefinition<
   typeof gameSchema,
   typeof inputSchema,
   TestRenderContext<RenderResult>
@@ -72,7 +72,7 @@ function createTestBundle(): DeveloperBundle<
 
 describe("test harness setup", () => {
   it("creates harness with server and clients", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice", "bob"]);
+    const harness = createTestHarness(createTestGame(), ["alice", "bob"]);
 
     expect(harness.server).toBeDefined();
     expect(harness.clients["alice"]).toBeDefined();
@@ -82,7 +82,7 @@ describe("test harness setup", () => {
   });
 
   it("starts with initial state", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     const serverState = harness.server.getState();
     expect(serverState.tick).toBe(0);
@@ -96,7 +96,7 @@ describe("test harness setup", () => {
 
 describe("player join/leave", () => {
   it("adds player on join after tick", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     harness.playerJoin("alice");
     // Join is buffered until next tick
@@ -108,7 +108,7 @@ describe("player join/leave", () => {
   });
 
   it("removes player on leave after tick", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     harness.playerJoin("alice");
     harness.server.doTick();
@@ -126,7 +126,7 @@ describe("player join/leave", () => {
 
 describe("message routing", () => {
   it("client input reaches server", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     harness.playerJoin("alice");
     harness.server.doTick(); // Process join
@@ -142,7 +142,7 @@ describe("message routing", () => {
   });
 
   it("server broadcasts state to all clients", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice", "bob"]);
+    const harness = createTestHarness(createTestGame(), ["alice", "bob"]);
 
     harness.playerJoin("alice");
     harness.playerJoin("bob");
@@ -161,7 +161,7 @@ describe("message routing", () => {
 
 describe("render capture", () => {
   it("captures render output via display()", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     harness.playerJoin("alice");
     harness.server.doTick();
@@ -176,7 +176,7 @@ describe("render capture", () => {
   });
 
   it("clears render output", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     harness.clients["alice"].runtime.doRender(1.0);
     expect(harness.clients["alice"].renders["frame"]).toBeDefined();
@@ -192,7 +192,7 @@ describe("render capture", () => {
 
 describe("tick progression", () => {
   it("server tick increments", () => {
-    const harness = createTestHarness(createTestBundle(), []);
+    const harness = createTestHarness(createTestGame(), []);
 
     expect(harness.server.tick).toBe(0);
     harness.server.doTick();
@@ -202,7 +202,7 @@ describe("tick progression", () => {
   });
 
   it("client tick increments independently", () => {
-    const harness = createTestHarness(createTestBundle(), ["alice"]);
+    const harness = createTestHarness(createTestGame(), ["alice"]);
 
     expect(harness.clients["alice"].runtime.tick).toBe(0);
     harness.clients["alice"].runtime.doTick();

@@ -17,15 +17,15 @@ export { interpolate, lerp, lerpAngle, snap } from "./interpolation";
 // Transport
 export type { ClientTransport, ServerTransport } from "./transport";
 
-// Types and Bundles
+// Types and Definitions
 export type {
-  ClientBundle,
-  DeveloperBundle,
+  ClientDefinition,
+  GameDefinition,
   OnJoinFn,
   OnLeaveFn,
   PlayerInput,
   RenderFn,
-  ServerBundle,
+  ServerDefinition,
   TickFn,
 } from "./types";
 
@@ -40,8 +40,8 @@ export type { ClientRuntimeOptions } from "./clientRuntime";
 export {
   createClientRuntime,
   createServerRuntime,
-  toClientBundle,
-  toServerBundle,
+  toClientDefinition,
+  toServerDefinition,
 } from "./buildRuntimes";
 
 // Buffers
