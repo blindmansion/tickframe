@@ -1,3 +1,4 @@
+import { InputBuffer } from "./buffers";
 import type { FieldType, Infer } from "./schema";
 import type { ServerTransport } from "./transport";
 import type { OnJoinFn, ServerBundle, TickFn } from "./types";
@@ -38,6 +39,9 @@ export class ServerRuntime<
   // Buffered joins to process at next tick (for determinism)
   private pendingJoins: string[] = [];
 
+  // Per-player input buffers (indexed by tick)
+  private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
+
   constructor(options: ServerRuntimeOptions<S, I>) {
     this.schema = options.schema;
     this.inputSchema = options.inputSchema;
@@ -64,18 +68,41 @@ export class ServerRuntime<
     // Validate the input
     this.inputSchema.assertValid(input);
 
-    // TODO: Do something with playerId and input
-    void playerId;
-    void input;
+    // Store in player's input buffer
+    const buffer = this.inputBuffers.get(playerId);
+    if (buffer) {
+      buffer.set(this.currentTick, input);
+    }
   }
 
   /**
    * Buffer a player join to be processed at the next tick.
    * Joins are sorted by playerId for deterministic processing.
+   * Creates an input buffer for the player.
    * @param playerId - The ID of the joining player.
    */
   playerJoined(playerId: string): void {
     this.pendingJoins.push(playerId);
+
+    // Create input buffer for this player if not already present
+    if (!this.inputBuffers.has(playerId)) {
+      this.inputBuffers.set(playerId, new InputBuffer());
+    }
+  }
+
+  /**
+   * Get the input buffer for a specific player.
+   * Returns undefined if the player hasn't joined.
+   */
+  getInputBuffer(playerId: string): InputBuffer<Infer<I>> | undefined {
+    return this.inputBuffers.get(playerId);
+  }
+
+  /**
+   * Get all player IDs that have input buffers.
+   */
+  getPlayerIds(): string[] {
+    return Array.from(this.inputBuffers.keys());
   }
 
   /**

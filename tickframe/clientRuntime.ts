@@ -1,5 +1,6 @@
-import type { FieldType, Infer } from "./schema";
+import { InputBuffer, StateBuffer } from "./buffers";
 import { interpolate } from "./interpolation";
+import type { FieldType, Infer } from "./schema";
 import type { ClientTransport } from "./transport";
 import type { ClientBundle, RenderFn, TickFn } from "./types";
 
@@ -31,8 +32,8 @@ export type ClientRuntimeOptions<
   transport: ClientTransport;
 };
 
-// Default buffer size for input messages (can grow if needed)
-const INPUT_BUFFER_SIZE = 1024;
+// Default buffer size for outgoing messages (can grow if needed)
+const SEND_BUFFER_SIZE = 2048;
 
 /**
  * The ClientRuntime orchestrates the game loop, interpolation, and rendering.
@@ -50,13 +51,19 @@ export class ClientRuntime<
   private readonly renderContext: RenderContext;
   private readonly transport: ClientTransport;
 
-  // Pre-allocated input buffer
-  private inputBuffer: Uint8Array;
-  private inputView: DataView;
+  // Pre-allocated buffer for encoding outgoing messages
+  private sendBuffer: Uint8Array;
+  private sendView: DataView;
 
   private currentTick = 0;
   private prevState: Infer<S>;
   private currState: Infer<S>;
+
+  // State history for rollback/reconciliation
+  private readonly stateBuffer: StateBuffer<Infer<S>>;
+
+  // Per-player input buffers (indexed by tick)
+  private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
 
   constructor(options: ClientRuntimeOptions<S, I, RenderContext>) {
     this.schema = options.schema;
@@ -70,9 +77,15 @@ export class ClientRuntime<
     this.renderContext = options.renderContext;
     this.transport = options.transport;
 
-    // Pre-allocate input buffer
-    this.inputBuffer = new Uint8Array(INPUT_BUFFER_SIZE);
-    this.inputView = new DataView(this.inputBuffer.buffer);
+    // Pre-allocate send buffer
+    this.sendBuffer = new Uint8Array(SEND_BUFFER_SIZE);
+    this.sendView = new DataView(this.sendBuffer.buffer);
+
+    // Initialize state buffer
+    this.stateBuffer = new StateBuffer(this.schema);
+
+    // Create input buffer for local player
+    this.inputBuffers.set(this.playerId, new InputBuffer());
   }
 
   /**
@@ -98,6 +111,7 @@ export class ClientRuntime<
 
   /**
    * Advance the simulation by one tick.
+   * Saves state to buffer for potential rollback.
    * @throws {ValidationError} If the tick function produces invalid state.
    */
   doTick(): void {
@@ -105,6 +119,10 @@ export class ClientRuntime<
     this.prevState = structuredClone(this.currState);
     this.tickFn(this.currentTick, this.currState);
     this.schema.assertValid(this.currState);
+
+    // Save state to buffer for rollback/reconciliation
+    this.stateBuffer.save(this.currentTick, this.currState);
+
     this.currentTick++;
   }
 
@@ -125,6 +143,7 @@ export class ClientRuntime<
 
   /**
    * Validate and send player input to the server.
+   * Also stores the input in the local player's buffer for rollback.
    * @param input - The input to send (must match inputSchema).
    * @throws {ValidationError} If the input is invalid according to the schema.
    */
@@ -132,30 +151,64 @@ export class ClientRuntime<
     // Validate the input
     this.inputSchema.assertValid(input);
 
-    // Ensure buffer is large enough
+    // Store in local player's input buffer
+    const localBuffer = this.inputBuffers.get(this.playerId);
+    if (localBuffer) {
+      localBuffer.set(this.currentTick, input);
+    }
+
+    // Ensure send buffer is large enough
     const inputSize = this.inputSchema.calcSize(input);
-    if (inputSize > this.inputBuffer.length) {
-      this.growInputBuffer(inputSize);
+    if (inputSize > this.sendBuffer.length) {
+      this.growSendBuffer(inputSize);
     }
 
     // Encode input
     const bytesWritten = this.inputSchema.encode(
       input,
-      this.inputView,
-      this.inputBuffer,
+      this.sendView,
+      this.sendBuffer,
       0
     );
 
     // Send only the portion we wrote to
-    this.transport.send(this.inputBuffer.subarray(0, bytesWritten));
+    this.transport.send(this.sendBuffer.subarray(0, bytesWritten));
   }
 
   /**
-   * Grow the input buffer.
+   * Get the state buffer (for rollback/reconciliation).
    */
-  private growInputBuffer(minSize: number): void {
-    const newSize = Math.max(minSize, this.inputBuffer.length * 2);
-    this.inputBuffer = new Uint8Array(newSize);
-    this.inputView = new DataView(this.inputBuffer.buffer);
+  getStateBuffer(): StateBuffer<Infer<S>> {
+    return this.stateBuffer;
+  }
+
+  /**
+   * Get the input buffer for a specific player.
+   * Returns undefined if no buffer exists for that player.
+   */
+  getInputBuffer(playerId: string): InputBuffer<Infer<I>> | undefined {
+    return this.inputBuffers.get(playerId);
+  }
+
+  /**
+   * Get or create an input buffer for a player.
+   * Useful when receiving inputs from other players.
+   */
+  getOrCreateInputBuffer(playerId: string): InputBuffer<Infer<I>> {
+    let buffer = this.inputBuffers.get(playerId);
+    if (!buffer) {
+      buffer = new InputBuffer();
+      this.inputBuffers.set(playerId, buffer);
+    }
+    return buffer;
+  }
+
+  /**
+   * Grow the send buffer.
+   */
+  private growSendBuffer(minSize: number): void {
+    const newSize = Math.max(minSize, this.sendBuffer.length * 2);
+    this.sendBuffer = new Uint8Array(newSize);
+    this.sendView = new DataView(this.sendBuffer.buffer);
   }
 }
