@@ -28,6 +28,7 @@ export type {
   ServerDefinition,
   TickFn,
 } from "./types";
+export { defineGame } from "./types";
 
 // Runtime
 export { ServerRuntime } from "./serverRuntime";

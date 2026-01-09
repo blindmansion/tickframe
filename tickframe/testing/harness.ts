@@ -180,22 +180,25 @@ export interface TestHarness<
  *
  * @param game - The complete game definition (must use TestRenderContext<T>)
  * @param playerIds - Array of player IDs to create clients for
+ * @param config - The game configuration passed to createInitialState
  * @returns Test harness with server and client runtimes
  */
 export function createTestHarness<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  Config,
   RenderResult
 >(
-  game: GameDefinition<S, I, TestRenderContext<RenderResult>>,
-  playerIds: string[]
+  game: GameDefinition<S, I, Config, TestRenderContext<RenderResult>>,
+  playerIds: string[],
+  config: Config
 ): TestHarness<S, I, RenderResult> {
   // Create server transport
   const serverTransport = new MockServerTransport();
 
   // Create server runtime
   const serverDef = toServerDefinition(game);
-  const server = createServerRuntime(serverDef, serverTransport);
+  const server = createServerRuntime(serverDef, serverTransport, config);
 
   // Create client runtimes
   const clients: Record<string, TestClient<S, I, RenderResult>> = {};
@@ -222,7 +225,8 @@ export function createTestHarness<
       clientDef,
       playerId,
       clientTransport,
-      renderContext
+      renderContext,
+      config
     );
 
     clients[playerId] = {

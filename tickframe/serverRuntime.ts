@@ -1,13 +1,7 @@
 import { InputBuffer } from "./buffers";
 import type { FieldType, Infer } from "./schema";
 import type { ServerTransport } from "./transport";
-import type {
-  OnJoinFn,
-  OnLeaveFn,
-  PlayerInput,
-  ServerDefinition,
-  TickFn,
-} from "./types";
+import type { OnJoinFn, OnLeaveFn, PlayerInput, TickFn } from "./types";
 
 // =============================================================================
 // Server Runtime
@@ -19,15 +13,45 @@ const SEND_BUFFER_SIZE = 4096;
 /**
  * ServerRuntime configuration options.
  */
-export type ServerRuntimeOptions<
+export interface ServerRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>
-> = ServerDefinition<S, I> & {
+> {
+  /**
+   * The schema defining the game state structure.
+   */
+  schema: S;
+
+  /**
+   * The schema defining player input structure.
+   */
+  inputSchema: I;
+
+  /**
+   * The initial game state (already created from config).
+   */
+  initialState: Infer<S>;
+
+  /**
+   * The tick function called each simulation step.
+   */
+  tick: TickFn<Infer<S>, Infer<I>>;
+
+  /**
+   * Called when a player joins the game.
+   */
+  onJoin: OnJoinFn<Infer<S>>;
+
+  /**
+   * Called when a player leaves the game.
+   */
+  onLeave: OnLeaveFn<Infer<S>>;
+
   /**
    * The transport for network communication.
    */
   transport: ServerTransport;
-};
+}
 
 /**
  * The ServerRuntime orchestrates the game loop and network communication.

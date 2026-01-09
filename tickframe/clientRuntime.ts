@@ -2,7 +2,7 @@ import { InputBuffer, StateBuffer } from "./buffers";
 import { interpolate } from "./interpolation";
 import type { FieldType, Infer } from "./schema";
 import type { ClientTransport } from "./transport";
-import type { ClientDefinition, PlayerInput, RenderFn, TickFn } from "./types";
+import type { PlayerInput, RenderFn, TickFn } from "./types";
 
 // =============================================================================
 // Client Runtime
@@ -11,11 +11,36 @@ import type { ClientDefinition, PlayerInput, RenderFn, TickFn } from "./types";
 /**
  * ClientRuntime configuration options.
  */
-export type ClientRuntimeOptions<
+export interface ClientRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
   RenderContext
-> = ClientDefinition<S, I, RenderContext> & {
+> {
+  /**
+   * The schema defining the game state structure.
+   */
+  schema: S;
+
+  /**
+   * The schema defining player input structure.
+   */
+  inputSchema: I;
+
+  /**
+   * The initial game state (already created from config).
+   */
+  initialState: Infer<S>;
+
+  /**
+   * The tick function called each simulation step.
+   */
+  tick: TickFn<Infer<S>, Infer<I>>;
+
+  /**
+   * The render function called each frame.
+   */
+  render: RenderFn<Infer<S>, RenderContext>;
+
   /**
    * The player ID for this client.
    */
@@ -30,7 +55,7 @@ export type ClientRuntimeOptions<
    * The transport for network communication.
    */
   transport: ClientTransport;
-};
+}
 
 // Default buffer size for outgoing messages (can grow if needed)
 const SEND_BUFFER_SIZE = 2048;

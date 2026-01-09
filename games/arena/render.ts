@@ -1,0 +1,69 @@
+/**
+ * Render function for the arena game.
+ * Draws the game state to a canvas.
+ */
+
+import type { GameState } from "./schema";
+
+export function render(state: GameState, ctx: CanvasRenderingContext2D): void {
+  // Clear
+  ctx.fillStyle = "#1a1a2e";
+  ctx.fillRect(0, 0, state.arenaWidth, state.arenaHeight);
+
+  // Draw players
+  for (const player of state.players) {
+    if (!player.alive) continue;
+
+    // Player body
+    ctx.fillStyle = "#4ecca3";
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Aim direction
+    ctx.strokeStyle = "#eeeeee";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(player.x, player.y);
+    ctx.lineTo(
+      player.x + Math.cos(player.angle) * 25,
+      player.y + Math.sin(player.angle) * 25
+    );
+    ctx.stroke();
+
+    // Health bar
+    const barWidth = 30;
+    const barHeight = 4;
+    ctx.fillStyle = "#e94560";
+    ctx.fillRect(
+      player.x - barWidth / 2,
+      player.y - 25,
+      barWidth,
+      barHeight
+    );
+    ctx.fillStyle = "#4ecca3";
+    ctx.fillRect(
+      player.x - barWidth / 2,
+      player.y - 25,
+      barWidth * (player.health / 100),
+      barHeight
+    );
+  }
+
+  // Draw projectiles
+  ctx.fillStyle = "#f9ed69";
+  for (const proj of state.projectiles) {
+    ctx.beginPath();
+    ctx.arc(proj.x, proj.y, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Draw scores
+  ctx.fillStyle = "#eeeeee";
+  ctx.font = "14px monospace";
+  let y = 20;
+  for (const player of state.players) {
+    ctx.fillText(`${player.id}: ${player.score}`, 10, y);
+    y += 18;
+  }
+}

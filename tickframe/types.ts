@@ -53,10 +53,16 @@ export type OnLeaveFn<T> = (playerId: string, state: T) => void;
  * Everything a developer defines for their game.
  * This is the complete game definition that can be split into
  * ServerDefinition and ClientDefinition.
+ *
+ * @typeParam S - The state schema type.
+ * @typeParam I - The input schema type.
+ * @typeParam Config - The configuration type for creating initial state.
+ * @typeParam RenderContext - The rendering context type.
  */
 export interface GameDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  Config,
   RenderContext
 > {
   /**
@@ -70,9 +76,11 @@ export interface GameDefinition<
   inputSchema: I;
 
   /**
-   * The initial game state.
+   * Creates the initial game state from configuration.
+   * @param config - The game configuration.
+   * @returns The initial game state.
    */
-  initialState: Infer<S>;
+  createInitialState: (config: Config) => Infer<S>;
 
   /**
    * The tick function called each simulation step.
@@ -102,10 +110,15 @@ export interface GameDefinition<
 /**
  * The subset of GameDefinition needed for the server.
  * Contains simulation logic but no rendering.
+ *
+ * @typeParam S - The state schema type.
+ * @typeParam I - The input schema type.
+ * @typeParam Config - The configuration type for creating initial state.
  */
 export interface ServerDefinition<
   S extends FieldType<unknown>,
-  I extends FieldType<unknown>
+  I extends FieldType<unknown>,
+  Config
 > {
   /**
    * The schema defining the game state structure.
@@ -118,9 +131,11 @@ export interface ServerDefinition<
   inputSchema: I;
 
   /**
-   * The initial game state.
+   * Creates the initial game state from configuration.
+   * @param config - The game configuration.
+   * @returns The initial game state.
    */
-  initialState: Infer<S>;
+  createInitialState: (config: Config) => Infer<S>;
 
   /**
    * The tick function called each simulation step.
@@ -145,10 +160,16 @@ export interface ServerDefinition<
 /**
  * The subset of GameDefinition needed for the client.
  * Contains simulation and rendering logic.
+ *
+ * @typeParam S - The state schema type.
+ * @typeParam I - The input schema type.
+ * @typeParam Config - The configuration type for creating initial state.
+ * @typeParam RenderContext - The rendering context type.
  */
 export interface ClientDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  Config,
   RenderContext
 > {
   /**
@@ -162,9 +183,11 @@ export interface ClientDefinition<
   inputSchema: I;
 
   /**
-   * The initial game state.
+   * Creates the initial game state from configuration.
+   * @param config - The game configuration.
+   * @returns The initial game state.
    */
-  initialState: Infer<S>;
+  createInitialState: (config: Config) => Infer<S>;
 
   /**
    * The tick function called each simulation step.
@@ -175,4 +198,42 @@ export interface ClientDefinition<
    * The render function called each frame.
    */
   render: RenderFn<Infer<S>, RenderContext>;
+}
+
+// =============================================================================
+// defineGame Helper
+// =============================================================================
+
+/**
+ * Helper function to define a game with full type inference.
+ * Eliminates the need to specify generic type parameters manually.
+ *
+ * @example
+ * ```ts
+ * const game = defineGame({
+ *   schema: myStateSchema,
+ *   inputSchema: myInputSchema,
+ *   createInitialState(config: { mapSize: number }) {
+ *     return { width: config.mapSize, players: [] };
+ *   },
+ *   tick(tick, state, inputs) {
+ *     // state and inputs are fully typed
+ *   },
+ *   render(state, ctx: CanvasRenderingContext2D) {
+ *     // state and ctx are fully typed
+ *   },
+ *   onJoin(playerId, state) { ... },
+ *   onLeave(playerId, state) { ... },
+ * });
+ * ```
+ */
+export function defineGame<
+  S extends FieldType<unknown>,
+  I extends FieldType<unknown>,
+  Config,
+  RenderContext
+>(
+  definition: GameDefinition<S, I, Config, RenderContext>
+): GameDefinition<S, I, Config, RenderContext> {
+  return definition;
 }
