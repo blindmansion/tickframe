@@ -46,7 +46,3 @@ export {
 
 // Buffers
 export { InputBuffer, StateBuffer } from "./buffers";
-
-// Test Utilities
-export { createTestHarness } from "./testUtility";
-export type { TestClient, TestHarness, TestRenderContext } from "./testUtility";

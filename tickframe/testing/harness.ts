@@ -1,10 +1,10 @@
-import type { FieldType } from "./schema";
-import { createClientRuntime, createServerRuntime } from "./buildRuntimes";
-import { toClientBundle, toServerBundle } from "./buildRuntimes";
-import type { ClientRuntime } from "./clientRuntime";
-import type { ServerRuntime } from "./serverRuntime";
-import type { ClientTransport, ServerTransport } from "./transport";
-import type { DeveloperBundle } from "./types";
+import type { FieldType } from "../schema";
+import { createClientRuntime, createServerRuntime } from "../buildRuntimes";
+import { toClientBundle, toServerBundle } from "../buildRuntimes";
+import type { ClientRuntime } from "../clientRuntime";
+import type { ServerRuntime } from "../serverRuntime";
+import type { ClientTransport, ServerTransport } from "../transport";
+import type { DeveloperBundle } from "../types";
 
 // =============================================================================
 // Mock Render Context
