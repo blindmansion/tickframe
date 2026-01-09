@@ -1,7 +1,11 @@
 {
   "name": "tickframe",
-  "module": "index.ts",
+  "version": "0.0.1",
   "type": "module",
+  "exports": {
+    ".": "./tickframe/index.ts",
+    "./testing": "./tickframe/testing/index.ts"
+  },
   "scripts": {
     "test": "bun test",
     "test:watch": "bun test --watch"

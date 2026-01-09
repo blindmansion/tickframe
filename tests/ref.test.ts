@@ -7,7 +7,7 @@ import {
   ref,
   type Ref,
   type Infer,
-} from "../tickframe/schema";
+} from "tickframe";
 
 // =============================================================================
 // Ref Field Tests

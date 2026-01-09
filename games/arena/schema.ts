@@ -13,7 +13,7 @@ import {
   lerp,
   lerpAngle,
   type Infer,
-} from "../../tickframe";
+} from "tickframe";
 
 // =============================================================================
 // Player Schema

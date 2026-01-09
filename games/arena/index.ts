@@ -5,7 +5,7 @@
  * This is the recommended structure for larger games.
  */
 
-import { defineGame } from "../../tickframe";
+import { defineGame } from "tickframe";
 
 // Import schemas
 import { gameSchema, inputSchema } from "./schema";

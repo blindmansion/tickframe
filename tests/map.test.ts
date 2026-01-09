@@ -1,5 +1,5 @@
 import { describe, it, expect } from "bun:test";
-import { schema, map, number, string, boolean } from "../tickframe/schema";
+import { schema, map, number, string, boolean } from "tickframe";
 
 // =============================================================================
 // Map Field Tests

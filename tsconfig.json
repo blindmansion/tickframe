@@ -14,6 +14,13 @@
     "verbatimModuleSyntax": true,
     "noEmit": true,
 
+    // Path mappings for local development
+    "baseUrl": ".",
+    "paths": {
+      "tickframe": ["./tickframe/index.ts"],
+      "tickframe/testing": ["./tickframe/testing/index.ts"]
+    },
+
     // Best practices
     "strict": true,
     "skipLibCheck": true,

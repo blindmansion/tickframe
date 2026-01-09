@@ -3,7 +3,7 @@
  * Defines the parameters used to initialize a game instance.
  */
 
-import { schema, number, type Infer } from "../../tickframe";
+import { schema, number, type Infer } from "tickframe";
 
 export const configSchema = schema({
   arenaWidth: number(),

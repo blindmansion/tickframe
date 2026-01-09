@@ -1,10 +1,6 @@
 import { describe, it, expect } from "bun:test";
-import { schema, number, string, array } from "../tickframe/schema";
-import {
-  createTestHarness,
-  type TestRenderContext,
-} from "../tickframe/testing";
-import type { GameDefinition } from "../tickframe/types";
+import { schema, number, string, array, type GameDefinition } from "tickframe";
+import { createTestHarness, type TestRenderContext } from "tickframe/testing";
 
 // =============================================================================
 // Minimal Test Game
