@@ -7,6 +7,9 @@ import type { OnJoinFn, ServerBundle, TickFn } from "./types";
 // Server Runtime
 // =============================================================================
 
+// Default buffer size for outgoing messages (can grow if needed)
+const SEND_BUFFER_SIZE = 4096;
+
 /**
  * ServerRuntime configuration options.
  */
@@ -33,6 +36,10 @@ export class ServerRuntime<
   private readonly onJoinFn: OnJoinFn<Infer<S>>;
   private readonly transport: ServerTransport;
 
+  // Pre-allocated buffer for encoding outgoing messages
+  private sendBuffer: Uint8Array;
+  private sendView: DataView;
+
   private currentTick = 0;
   private state: Infer<S>;
 
@@ -50,6 +57,10 @@ export class ServerRuntime<
     this.tickFn = options.tick;
     this.onJoinFn = options.onJoin;
     this.transport = options.transport;
+
+    // Pre-allocate send buffer
+    this.sendBuffer = new Uint8Array(SEND_BUFFER_SIZE);
+    this.sendView = new DataView(this.sendBuffer.buffer);
 
     // Listen for incoming input messages
     this.transport.on("message", this.handleMessage.bind(this));
@@ -122,6 +133,7 @@ export class ServerRuntime<
   /**
    * Advance the simulation by one tick.
    * Processes pending joins (sorted) before running the tick function.
+   * Broadcasts the updated state to all players.
    * @throws {ValidationError} If the tick function produces invalid state.
    */
   doTick(): void {
@@ -136,6 +148,41 @@ export class ServerRuntime<
 
     this.tickFn(this.currentTick, this.state);
     this.schema.assertValid(this.state);
+
+    // Broadcast state to all players
+    this.broadcastState();
+
     this.currentTick++;
+  }
+
+  /**
+   * Encode and broadcast the current state to all connected players.
+   */
+  private broadcastState(): void {
+    // Ensure send buffer is large enough
+    const stateSize = this.schema.calcSize(this.state);
+    if (stateSize > this.sendBuffer.length) {
+      this.growSendBuffer(stateSize);
+    }
+
+    // Encode state
+    const bytesWritten = this.schema.encode(
+      this.state,
+      this.sendView,
+      this.sendBuffer,
+      0
+    );
+
+    // Broadcast to all players
+    this.transport.broadcast(this.sendBuffer.subarray(0, bytesWritten));
+  }
+
+  /**
+   * Grow the send buffer.
+   */
+  private growSendBuffer(minSize: number): void {
+    const newSize = Math.max(minSize, this.sendBuffer.length * 2);
+    this.sendBuffer = new Uint8Array(newSize);
+    this.sendView = new DataView(this.sendBuffer.buffer);
   }
 }
