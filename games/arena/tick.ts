@@ -4,8 +4,11 @@
  */
 
 import type { Config } from "./config";
-import type { GameState, Input, Player, Projectile } from "./schema";
-import type { PlayerInput } from "../../tickframe";
+import type { GameState, Input, Projectile } from "./schema";
+import type { PlayerInput, Ref } from "../../tickframe";
+
+// Counter for generating unique projectile IDs within a tick
+let projectileCounter = 0;
 
 export function tick(
   currentTick: number,
@@ -13,11 +16,12 @@ export function tick(
   inputs: PlayerInput<Input>[],
   config: Config
 ): void {
-  state.tick = currentTick;
+  // Reset projectile counter each tick
+  projectileCounter = 0;
 
   // Process player inputs
   for (const { playerId, input } of inputs) {
-    const player = state.players.find((p) => p.id === playerId);
+    const player = state.players.get(playerId);
     if (!player || !player.alive) continue;
 
     // Movement
@@ -31,7 +35,7 @@ export function tick(
 
     // Shooting
     if (input.shoot) {
-      spawnProjectile(state, player, config);
+      spawnProjectile(currentTick, state, playerId, player.x, player.y, player.angle, config);
     }
   }
 
@@ -43,48 +47,57 @@ export function tick(
 }
 
 function spawnProjectile(
+  tick: number,
   state: GameState,
-  player: Player,
+  ownerId: Ref<typeof import("./schema").playerSchema._type>,
+  x: number,
+  y: number,
+  angle: number,
   config: Config
 ): void {
+  const projectileId = `proj_${tick}_${projectileCounter++}`;
   const projectile: Projectile = {
-    id: `proj_${state.tick}_${player.id}`,
-    ownerId: player.id,
-    x: player.x,
-    y: player.y,
-    vx: Math.cos(player.angle) * config.projectileSpeed,
-    vy: Math.sin(player.angle) * config.projectileSpeed,
+    ownerId,
+    x,
+    y,
+    vx: Math.cos(angle) * config.projectileSpeed,
+    vy: Math.sin(angle) * config.projectileSpeed,
   };
-  state.projectiles.push(projectile);
+  state.projectiles.set(projectileId, projectile);
 }
 
 function updateProjectiles(state: GameState): void {
-  for (let i = state.projectiles.length - 1; i >= 0; i--) {
-    const proj = state.projectiles[i];
+  const toRemove: string[] = [];
+
+  for (const [id, proj] of state.projectiles) {
     proj.x += proj.vx;
     proj.y += proj.vy;
 
-    // Remove if out of bounds
+    // Mark for removal if out of bounds
     if (
       proj.x < 0 ||
       proj.x > state.arenaWidth ||
       proj.y < 0 ||
       proj.y > state.arenaHeight
     ) {
-      state.projectiles.splice(i, 1);
+      toRemove.push(id);
     }
+  }
+
+  // Remove out-of-bounds projectiles
+  for (const id of toRemove) {
+    state.projectiles.delete(id);
   }
 }
 
 function checkCollisions(state: GameState): void {
   const hitRadius = 20;
+  const toRemove: string[] = [];
 
-  for (let i = state.projectiles.length - 1; i >= 0; i--) {
-    const proj = state.projectiles[i];
-
-    for (const player of state.players) {
+  for (const [projId, proj] of state.projectiles) {
+    for (const [playerId, player] of state.players) {
       // Don't hit yourself or dead players
-      if (player.id === proj.ownerId || !player.alive) continue;
+      if (playerId === proj.ownerId || !player.alive) continue;
 
       const dx = player.x - proj.x;
       const dy = player.y - proj.y;
@@ -93,16 +106,21 @@ function checkCollisions(state: GameState): void {
       if (dist < hitRadius) {
         // Hit!
         player.health -= 25;
-        state.projectiles.splice(i, 1);
+        toRemove.push(projId);
 
         if (player.health <= 0) {
           player.alive = false;
-          // Award score to shooter
-          const shooter = state.players.find((p) => p.id === proj.ownerId);
+          // Award score to shooter (use ref to look up)
+          const shooter = state.players.get(proj.ownerId);
           if (shooter) shooter.score += 1;
         }
         break;
       }
     }
+  }
+
+  // Remove hit projectiles
+  for (const id of toRemove) {
+    state.projectiles.delete(id);
   }
 }

@@ -5,12 +5,13 @@ export {
   map,
   nested,
   number,
+  ref,
   schema,
   Schema,
   string,
   ValidationError,
 } from "./schema";
-export type { FieldType, Infer, InterpolateFn, ValidateFn } from "./schema";
+export type { FieldType, Infer, InterpolateFn, Ref, ValidateFn } from "./schema";
 
 // Interpolation
 export { interpolate, lerp, lerpAngle, snap } from "./interpolation";

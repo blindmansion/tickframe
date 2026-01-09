@@ -16,7 +16,7 @@ export function render(
   ctx.fillRect(0, 0, config.arenaWidth, config.arenaHeight);
 
   // Draw players
-  for (const player of state.players) {
+  for (const [_id, player] of state.players) {
     if (!player.alive) continue;
 
     // Player body
@@ -52,7 +52,7 @@ export function render(
 
   // Draw projectiles
   ctx.fillStyle = "#f9ed69";
-  for (const proj of state.projectiles) {
+  for (const [_id, proj] of state.projectiles) {
     ctx.beginPath();
     ctx.arc(proj.x, proj.y, 4, 0, Math.PI * 2);
     ctx.fill();
@@ -62,8 +62,8 @@ export function render(
   ctx.fillStyle = "#eeeeee";
   ctx.font = "14px monospace";
   let y = 20;
-  for (const player of state.players) {
-    ctx.fillText(`${player.id}: ${player.score}`, 10, y);
+  for (const [playerId, player] of state.players) {
+    ctx.fillText(`${playerId}: ${player.score}`, 10, y);
     y += 18;
   }
 }

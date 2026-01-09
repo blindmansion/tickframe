@@ -7,9 +7,9 @@
 import {
   schema,
   number,
-  string,
   boolean,
-  array,
+  map,
+  ref,
   lerp,
   lerpAngle,
   type Infer,
@@ -19,8 +19,8 @@ import {
 // Player Schema
 // =============================================================================
 
+// Note: No `id` field needed - the map key IS the player ID
 export const playerSchema = schema({
-  id: string(),
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   angle: number().interpolate(lerpAngle),
@@ -33,9 +33,9 @@ export const playerSchema = schema({
 // Projectile Schema
 // =============================================================================
 
+// Note: No `id` field needed - the map key IS the projectile ID
 export const projectileSchema = schema({
-  id: string(),
-  ownerId: string(),
+  ownerId: ref(playerSchema), // Typed reference to a player
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
@@ -47,9 +47,8 @@ export const projectileSchema = schema({
 // =============================================================================
 
 export const gameSchema = schema({
-  tick: number(),
-  players: array(playerSchema),
-  projectiles: array(projectileSchema),
+  players: map(playerSchema), // Map<string, Player>
+  projectiles: map(projectileSchema), // Map<string, Projectile>
   arenaWidth: number(),
   arenaHeight: number(),
 });

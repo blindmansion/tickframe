@@ -713,6 +713,111 @@ export function nested<S extends Schema<any>>(s: S): S {
 }
 
 // =============================================================================
+// Ref Field (typed reference to an entity)
+// =============================================================================
+
+/**
+ * A branded string type that indicates a reference to an entity of type T.
+ * At runtime this is just a string (the entity's ID), but TypeScript
+ * carries the type information for better tooling and documentation.
+ */
+export type Ref<T> = string & { readonly __refTarget?: T };
+
+/**
+ * RefField is a string field that carries type information about what
+ * entity type it references. Serializes identically to StringField.
+ */
+class RefField<T> implements FieldType<Ref<T>> {
+  readonly _type!: Ref<T>;
+  readonly _kind = "string" as const; // Same as string for interpolation
+  readonly size = null; // Variable size
+  readonly _refTarget!: T; // Phantom type for the referenced entity type
+  _interpolate?: InterpolateFn<Ref<T>>;
+  _validate?: ValidateFn<Ref<T>>;
+  _validateMessage?: string;
+
+  // Delegate to string encoding/decoding
+  encode(
+    value: Ref<T>,
+    view: DataView,
+    bytes: Uint8Array,
+    offset: number
+  ): number {
+    const result = textEncoder.encodeInto(value, bytes.subarray(offset + 4));
+    view.setUint32(offset, result.written!, true);
+    return 4 + result.written!;
+  }
+
+  decode(
+    view: DataView,
+    bytes: Uint8Array,
+    offset: number
+  ): { value: Ref<T>; bytesRead: number } {
+    const len = view.getUint32(offset, true);
+    const strBytes = bytes.subarray(offset + 4, offset + 4 + len);
+    return { value: textDecoder.decode(strBytes) as Ref<T>, bytesRead: 4 + len };
+  }
+
+  calcSize(value: Ref<T>): number {
+    return 4 + textEncoder.encode(value).length;
+  }
+
+  validate(value: unknown): value is Ref<T> {
+    if (typeof value !== "string") {
+      return false;
+    }
+    return this._validate ? this._validate(value as Ref<T>) : true;
+  }
+
+  assertValid(value: unknown, path = ""): asserts value is Ref<T> {
+    if (typeof value !== "string") {
+      throw new ValidationError(path, "string (ref)", value);
+    }
+    if (this._validate && !this._validate(value as Ref<T>)) {
+      const expected = this._validateMessage ?? "ref passing check()";
+      throw new ValidationError(path, expected, value);
+    }
+  }
+
+  interpolate(fn: InterpolateFn<Ref<T>>): RefField<T> {
+    const clone = Object.create(this);
+    clone._interpolate = fn;
+    return clone;
+  }
+
+  check(fn: ValidateFn<Ref<T>>, message?: string): RefField<T> {
+    const clone = Object.create(this);
+    clone._validate = fn;
+    clone._validateMessage = message;
+    return clone;
+  }
+}
+
+/**
+ * Creates a reference field that points to an entity of the given schema type.
+ * At runtime this is just a string (the entity's ID), but TypeScript knows
+ * what type of entity the string references.
+ *
+ * @example
+ * ```ts
+ * const playerSchema = schema({ x: number(), y: number() });
+ * const projectileSchema = schema({
+ *   ownerId: ref(playerSchema),  // TypeScript knows this refs a Player
+ *   x: number(),
+ *   y: number(),
+ * });
+ *
+ * // Usage:
+ * const owner = state.players.get(projectile.ownerId);
+ * // TypeScript: projectile.ownerId is Ref<{ x: number, y: number }>
+ * ```
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function ref<S extends Schema<any>>(_target: S): RefField<Infer<S>> {
+  return new RefField<Infer<S>>();
+}
+
+// =============================================================================
 // Type Inference Helper
 // =============================================================================
 

@@ -7,9 +7,8 @@ import type { GameState } from "./schema";
 
 export function createInitialState(config: Config): GameState {
   return {
-    tick: 0,
-    players: [],
-    projectiles: [],
+    players: new Map(),
+    projectiles: new Map(),
     arenaWidth: config.arenaWidth,
     arenaHeight: config.arenaHeight,
   };
