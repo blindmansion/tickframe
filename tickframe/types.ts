@@ -1,0 +1,148 @@
+import type { FieldType, Infer } from "./schema";
+
+// =============================================================================
+// Callback Types
+// =============================================================================
+
+/**
+ * Tick function called each simulation step.
+ * @param tick - The current tick number (0-indexed).
+ * @param state - The current game state (mutate in place).
+ */
+export type TickFn<T> = (tick: number, state: T) => void;
+
+/**
+ * Render function called each frame.
+ * @param state - The interpolated game state (read-only).
+ * @param ctx - The rendering context.
+ */
+export type RenderFn<T, Ctx> = (state: T, ctx: Ctx) => void;
+
+/**
+ * Called when a player joins the game.
+ * @param playerId - The ID of the joining player.
+ * @param state - The current game state (mutate to add player).
+ */
+export type OnJoinFn<T> = (playerId: string, state: T) => void;
+
+// =============================================================================
+// Developer Bundle
+// =============================================================================
+
+/**
+ * Everything a developer defines for their game.
+ * This is the complete game definition that can be split into
+ * ServerBundle and ClientBundle.
+ */
+export interface DeveloperBundle<
+  S extends FieldType<unknown>,
+  I extends FieldType<unknown>,
+  RenderContext
+> {
+  /**
+   * The schema defining the game state structure.
+   */
+  schema: S;
+
+  /**
+   * The schema defining player input structure.
+   */
+  inputSchema: I;
+
+  /**
+   * The initial game state.
+   */
+  initialState: Infer<S>;
+
+  /**
+   * The tick function called each simulation step.
+   */
+  tick: TickFn<Infer<S>>;
+
+  /**
+   * The render function called each frame.
+   */
+  render: RenderFn<Infer<S>, RenderContext>;
+
+  /**
+   * Called when a player joins the game.
+   */
+  onJoin: OnJoinFn<Infer<S>>;
+}
+
+// =============================================================================
+// Server Bundle
+// =============================================================================
+
+/**
+ * The subset of DeveloperBundle needed for the server.
+ * Contains simulation logic but no rendering.
+ */
+export interface ServerBundle<
+  S extends FieldType<unknown>,
+  I extends FieldType<unknown>
+> {
+  /**
+   * The schema defining the game state structure.
+   */
+  schema: S;
+
+  /**
+   * The schema defining player input structure.
+   */
+  inputSchema: I;
+
+  /**
+   * The initial game state.
+   */
+  initialState: Infer<S>;
+
+  /**
+   * The tick function called each simulation step.
+   */
+  tick: TickFn<Infer<S>>;
+
+  /**
+   * Called when a player joins the game.
+   */
+  onJoin: OnJoinFn<Infer<S>>;
+}
+
+// =============================================================================
+// Client Bundle
+// =============================================================================
+
+/**
+ * The subset of DeveloperBundle needed for the client.
+ * Contains simulation and rendering logic.
+ */
+export interface ClientBundle<
+  S extends FieldType<unknown>,
+  I extends FieldType<unknown>,
+  RenderContext
+> {
+  /**
+   * The schema defining the game state structure.
+   */
+  schema: S;
+
+  /**
+   * The schema defining player input structure.
+   */
+  inputSchema: I;
+
+  /**
+   * The initial game state.
+   */
+  initialState: Infer<S>;
+
+  /**
+   * The tick function called each simulation step.
+   */
+  tick: TickFn<Infer<S>>;
+
+  /**
+   * The render function called each frame.
+   */
+  render: RenderFn<Infer<S>, RenderContext>;
+}
