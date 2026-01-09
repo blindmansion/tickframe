@@ -1,15 +1,19 @@
 /**
- * Configuration type for the arena game.
+ * Configuration schema for the arena game.
  * Defines the parameters used to initialize a game instance.
  */
 
-export interface Config {
-  arenaWidth: number;
-  arenaHeight: number;
-  playerSpeed: number;
-  projectileSpeed: number;
-  respawnDelay: number; // ticks
-}
+import { schema, number, type Infer } from "../../tickframe";
+
+export const configSchema = schema({
+  arenaWidth: number(),
+  arenaHeight: number(),
+  playerSpeed: number(),
+  projectileSpeed: number(),
+  respawnDelay: number(), // ticks
+});
+
+export type Config = Infer<typeof configSchema>;
 
 // Default configuration for quick setup
 export const defaultConfig: Config = {

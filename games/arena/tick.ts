@@ -7,17 +7,11 @@ import type { Config } from "./config";
 import type { GameState, Input, Player, Projectile } from "./schema";
 import type { PlayerInput } from "../../tickframe";
 
-// Store config at module level (set during game creation)
-let gameConfig: Config;
-
-export function setConfig(config: Config): void {
-  gameConfig = config;
-}
-
 export function tick(
   currentTick: number,
   state: GameState,
-  inputs: PlayerInput<Input>[]
+  inputs: PlayerInput<Input>[],
+  config: Config
 ): void {
   state.tick = currentTick;
 
@@ -27,8 +21,8 @@ export function tick(
     if (!player || !player.alive) continue;
 
     // Movement
-    player.x += input.dx * gameConfig.playerSpeed;
-    player.y += input.dy * gameConfig.playerSpeed;
+    player.x += input.dx * config.playerSpeed;
+    player.y += input.dy * config.playerSpeed;
     player.angle = input.aimAngle;
 
     // Clamp to arena bounds
@@ -37,7 +31,7 @@ export function tick(
 
     // Shooting
     if (input.shoot) {
-      spawnProjectile(state, player);
+      spawnProjectile(state, player, config);
     }
   }
 
@@ -48,14 +42,18 @@ export function tick(
   checkCollisions(state);
 }
 
-function spawnProjectile(state: GameState, player: Player): void {
+function spawnProjectile(
+  state: GameState,
+  player: Player,
+  config: Config
+): void {
   const projectile: Projectile = {
     id: `proj_${state.tick}_${player.id}`,
     ownerId: player.id,
     x: player.x,
     y: player.y,
-    vx: Math.cos(player.angle) * gameConfig.projectileSpeed,
-    vy: Math.sin(player.angle) * gameConfig.projectileSpeed,
+    vx: Math.cos(player.angle) * config.projectileSpeed,
+    vy: Math.sin(player.angle) * config.projectileSpeed,
   };
   state.projectiles.push(projectile);
 }

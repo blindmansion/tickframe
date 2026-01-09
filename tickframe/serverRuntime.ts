@@ -15,7 +15,8 @@ const SEND_BUFFER_SIZE = 4096;
  */
 export interface ServerRuntimeOptions<
   S extends FieldType<unknown>,
-  I extends FieldType<unknown>
+  I extends FieldType<unknown>,
+  C extends FieldType<unknown>
 > {
   /**
    * The schema defining the game state structure.
@@ -28,6 +29,16 @@ export interface ServerRuntimeOptions<
   inputSchema: I;
 
   /**
+   * The schema defining the game configuration.
+   */
+  configSchema: C;
+
+  /**
+   * The game configuration (validated, immutable).
+   */
+  config: Infer<C>;
+
+  /**
    * The initial game state (already created from config).
    */
   initialState: Infer<S>;
@@ -35,17 +46,17 @@ export interface ServerRuntimeOptions<
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>>;
+  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>>;
+  onJoin: OnJoinFn<Infer<S>, Infer<C>>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>>;
+  onLeave: OnLeaveFn<Infer<S>, Infer<C>>;
 
   /**
    * The transport for network communication.
@@ -58,13 +69,16 @@ export interface ServerRuntimeOptions<
  */
 export class ServerRuntime<
   S extends FieldType<unknown>,
-  I extends FieldType<unknown>
+  I extends FieldType<unknown>,
+  C extends FieldType<unknown>
 > {
   private readonly schema: S;
   private readonly inputSchema: I;
-  private readonly tickFn: TickFn<Infer<S>, Infer<I>>;
-  private readonly onJoinFn: OnJoinFn<Infer<S>>;
-  private readonly onLeaveFn: OnLeaveFn<Infer<S>>;
+  private readonly configSchema: C;
+  private readonly config: Infer<C>;
+  private readonly tickFn: TickFn<Infer<S>, Infer<I>, Infer<C>>;
+  private readonly onJoinFn: OnJoinFn<Infer<S>, Infer<C>>;
+  private readonly onLeaveFn: OnLeaveFn<Infer<S>, Infer<C>>;
   private readonly transport: ServerTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
@@ -81,9 +95,11 @@ export class ServerRuntime<
   // Per-player input buffers (indexed by tick)
   private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
 
-  constructor(options: ServerRuntimeOptions<S, I>) {
+  constructor(options: ServerRuntimeOptions<S, I, C>) {
     this.schema = options.schema;
     this.inputSchema = options.inputSchema;
+    this.configSchema = options.configSchema;
+    this.config = options.config;
     this.schema.assertValid(options.initialState);
     this.state = options.initialState;
     this.tickFn = options.tick;
@@ -177,6 +193,13 @@ export class ServerRuntime<
   }
 
   /**
+   * Get the game configuration.
+   */
+  getConfig(): Infer<C> {
+    return this.config;
+  }
+
+  /**
    * Advance the simulation by one tick.
    * Processes pending joins and leaves (sorted) before running the tick function.
    * Broadcasts the updated state to all players.
@@ -187,7 +210,7 @@ export class ServerRuntime<
     if (this.pendingJoins.length > 0) {
       this.pendingJoins.sort();
       for (const playerId of this.pendingJoins) {
-        this.onJoinFn(playerId, this.state);
+        this.onJoinFn(playerId, this.state, this.config);
       }
       this.pendingJoins = [];
     }
@@ -196,7 +219,7 @@ export class ServerRuntime<
     if (this.pendingLeaves.length > 0) {
       this.pendingLeaves.sort();
       for (const playerId of this.pendingLeaves) {
-        this.onLeaveFn(playerId, this.state);
+        this.onLeaveFn(playerId, this.state, this.config);
       }
       this.pendingLeaves = [];
     }
@@ -211,7 +234,7 @@ export class ServerRuntime<
     }
     inputs.sort((a, b) => a.playerId.localeCompare(b.playerId));
 
-    this.tickFn(this.currentTick, this.state, inputs);
+    this.tickFn(this.currentTick, this.state, inputs, this.config);
     this.schema.assertValid(this.state);
 
     // Broadcast state to all players

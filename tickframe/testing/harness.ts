@@ -1,4 +1,4 @@
-import type { FieldType } from "../schema";
+import type { FieldType, Infer } from "../schema";
 import { createClientRuntime, createServerRuntime } from "../buildRuntimes";
 import { toClientDefinition, toServerDefinition } from "../buildRuntimes";
 import type { ClientRuntime } from "../clientRuntime";
@@ -141,10 +141,11 @@ class MockServerTransport implements ServerTransport {
 export interface TestClient<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  C extends FieldType<unknown>,
   RenderResult
 > {
   /** The client runtime */
-  runtime: ClientRuntime<S, I, TestRenderContext<RenderResult>>;
+  runtime: ClientRuntime<S, I, C, TestRenderContext<RenderResult>>;
 
   /** Render results captured via TestRenderContext.display() */
   renders: Record<string, RenderResult>;
@@ -159,13 +160,14 @@ export interface TestClient<
 export interface TestHarness<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  C extends FieldType<unknown>,
   RenderResult
 > {
   /** The server runtime */
-  server: ServerRuntime<S, I>;
+  server: ServerRuntime<S, I, C>;
 
   /** Test clients keyed by player ID */
-  clients: Record<string, TestClient<S, I, RenderResult>>;
+  clients: Record<string, TestClient<S, I, C, RenderResult>>;
 
   /** Trigger a player join (buffers for next server tick) */
   playerJoin(playerId: string): void;
@@ -186,13 +188,13 @@ export interface TestHarness<
 export function createTestHarness<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderResult
 >(
-  game: GameDefinition<S, I, Config, TestRenderContext<RenderResult>>,
+  game: GameDefinition<S, I, C, TestRenderContext<RenderResult>>,
   playerIds: string[],
-  config: Config
-): TestHarness<S, I, RenderResult> {
+  config: Infer<C>
+): TestHarness<S, I, C, RenderResult> {
   // Create server transport
   const serverTransport = new MockServerTransport();
 
@@ -201,7 +203,7 @@ export function createTestHarness<
   const server = createServerRuntime(serverDef, serverTransport, config);
 
   // Create client runtimes
-  const clients: Record<string, TestClient<S, I, RenderResult>> = {};
+  const clients: Record<string, TestClient<S, I, C, RenderResult>> = {};
   const clientDef = toClientDefinition(game);
 
   for (const playerId of playerIds) {

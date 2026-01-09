@@ -11,6 +11,8 @@ import {
   boolean,
   array,
   lerp,
+  type Infer,
+  type GameDefinition,
 } from "./tickframe";
 
 // =============================================================================
@@ -37,14 +39,21 @@ const inputSchema = schema({
   shoot: boolean(),
 });
 
+// Config is now a schema too!
+const configSchema = schema({
+  maxPlayers: number(),
+  mapSize: number(),
+});
+
 // Define config type inline in createInitialState
 // RenderContext type is inferred from the render function's ctx parameter
 const simpleGame = defineGame({
   schema: gameStateSchema,
   inputSchema,
+  configSchema,
 
-  // Config type is inferred from this parameter annotation
-  createInitialState(config: { maxPlayers: number; mapSize: number }) {
+  // Config type is inferred from configSchema
+  createInitialState(config) {
     return {
       tick: 0,
       players: [],
@@ -54,7 +63,8 @@ const simpleGame = defineGame({
 
   // state is fully typed as { tick: number; players: {...}[]; gameOver: boolean }
   // inputs is fully typed as PlayerInput<{ dx: number; dy: number; shoot: boolean }>[]
-  tick(tick, state, inputs) {
+  // config is fully typed as { maxPlayers: number; mapSize: number }
+  tick(tick, state, inputs, config) {
     state.tick = tick;
 
     for (const { playerId, input } of inputs) {
@@ -74,14 +84,20 @@ const simpleGame = defineGame({
       }
     }
 
+    // ✅ Config is available and typed
+    if (state.players.length > config.maxPlayers) {
+      state.gameOver = true;
+    }
+
     // ❌ UNCOMMENT TO SEE TYPE ERRORS:
     // state.winner = "alice";         // Error: Property 'winner' does not exist
     // state.gameOver = "yes";         // Error: Type 'string' is not assignable to type 'boolean'
+    // config.invalidProp;             // Error: Property 'invalidProp' does not exist
   },
 
   // ctx type is inferred from this parameter annotation
-  render(state, ctx: CanvasRenderingContext2D) {
-    ctx.clearRect(0, 0, 800, 600);
+  render(state, ctx: CanvasRenderingContext2D, config) {
+    ctx.clearRect(0, 0, config.mapSize, config.mapSize);
 
     for (const player of state.players) {
       // ✅ Full autocomplete on player properties
@@ -93,19 +109,21 @@ const simpleGame = defineGame({
     }
   },
 
-  onJoin(playerId, state) {
-    state.players.push({
-      id: playerId,
-      x: 0,
-      y: 0,
-      score: 0,
-    });
+  onJoin(playerId, state, config) {
+    if (state.players.length < config.maxPlayers) {
+      state.players.push({
+        id: playerId,
+        x: 0,
+        y: 0,
+        score: 0,
+      });
+    }
 
     // ❌ UNCOMMENT TO SEE TYPE ERROR:
     // state.players.push({ id: playerId, x: 0 }); // Error: missing y, score
   },
 
-  onLeave(playerId, state) {
+  onLeave(playerId, state, _config) {
     const idx = state.players.findIndex((p) => p.id === playerId);
     if (idx !== -1) state.players.splice(idx, 1);
   },
@@ -123,29 +141,31 @@ const incrementSchema = schema({
   amount: number(),
 });
 
-// Use empty object type for no-config games
+// Empty config schema for games that don't need config
+const emptyConfigSchema = schema({});
+
 const minimalGame = defineGame({
   schema: counterSchema,
   inputSchema: incrementSchema,
+  configSchema: emptyConfigSchema,
 
-  // Config can be empty object
-  createInitialState(_config: Record<string, never>) {
+  createInitialState(_config) {
     return { count: 0 };
   },
 
-  tick(_tick, state, inputs) {
+  tick(_tick, state, inputs, _config) {
     for (const { input } of inputs) {
       state.count += input.amount;
     }
   },
 
   // Use a simple render context type
-  render(state, ctx: { log: (msg: string) => void }) {
+  render(state, ctx: { log: (msg: string) => void }, _config) {
     ctx.log(`Count: ${state.count}`);
   },
 
-  onJoin(_playerId, _state) {},
-  onLeave(_playerId, _state) {},
+  onJoin(_playerId, _state, _config) {},
+  onLeave(_playerId, _state, _config) {},
 });
 
 // =============================================================================
@@ -162,12 +182,18 @@ const toggleSchema = schema({
   cellIndex: number(),
 });
 
+const gridConfigSchema = schema({
+  width: number(),
+  height: number(),
+});
+
 const configDrivenGame = defineGame({
   schema: gridSchema,
   inputSchema: toggleSchema,
+  configSchema: gridConfigSchema,
 
   // Config drives initial state creation
-  createInitialState(config: { width: number; height: number }) {
+  createInitialState(config) {
     const cells = new Array(config.width * config.height).fill(false);
     return {
       width: config.width,
@@ -176,7 +202,7 @@ const configDrivenGame = defineGame({
     };
   },
 
-  tick(_tick, state, inputs) {
+  tick(_tick, state, inputs, _config) {
     for (const { input } of inputs) {
       if (input.cellIndex >= 0 && input.cellIndex < state.cells.length) {
         state.cells[input.cellIndex] = !state.cells[input.cellIndex];
@@ -184,7 +210,7 @@ const configDrivenGame = defineGame({
     }
   },
 
-  render(state, ctx: CanvasRenderingContext2D) {
+  render(state, ctx: CanvasRenderingContext2D, _config) {
     const cellSize = 20;
     for (let y = 0; y < state.height; y++) {
       for (let x = 0; x < state.width; x++) {
@@ -195,8 +221,8 @@ const configDrivenGame = defineGame({
     }
   },
 
-  onJoin() {},
-  onLeave() {},
+  onJoin(_playerId, _state, _config) {},
+  onLeave(_playerId, _state, _config) {},
 });
 
 // =============================================================================
@@ -206,17 +232,16 @@ const configDrivenGame = defineGame({
 // When you build the object separately, you need to annotate types on callbacks
 // otherwise they become `any`. Let's see what this looks like:
 
-import type { GameDefinition, Infer } from "./tickframe";
-
 // Define type aliases for cleaner annotations
 type GameState = Infer<typeof gameStateSchema>;
 type Input = Infer<typeof inputSchema>;
-type Config = { maxPlayers: number; mapSize: number };
+type Config = Infer<typeof configSchema>;
 
 // Build the definition object separately
 const separateDefinition = {
   schema: gameStateSchema,
   inputSchema,
+  configSchema,
 
   createInitialState(config: Config): GameState {
     return { tick: 0, players: [], gameOver: false };
@@ -227,25 +252,28 @@ const separateDefinition = {
   tick(
     tick: number,
     state: GameState,
-    inputs: { playerId: string; input: Input }[]
+    inputs: { playerId: string; input: Input }[],
+    config: Config
   ) {
     state.tick = tick;
     for (const { input } of inputs) {
       // ✅ Fully typed - hover over `input.dx` to see `number`
-      console.log(input.dx, input.dy);
+      console.log(input.dx, input.dy, config.mapSize);
     }
   },
 
-  render(state: GameState, ctx: CanvasRenderingContext2D) {
+  render(state: GameState, ctx: CanvasRenderingContext2D, _config: Config) {
     // ✅ Fully typed
     console.log(state.players.length);
   },
 
-  onJoin(playerId: string, state: GameState) {
-    state.players.push({ id: playerId, x: 0, y: 0, score: 0 });
+  onJoin(playerId: string, state: GameState, config: Config) {
+    if (state.players.length < config.maxPlayers) {
+      state.players.push({ id: playerId, x: 0, y: 0, score: 0 });
+    }
   },
 
-  onLeave(playerId: string, state: GameState) {
+  onLeave(playerId: string, state: GameState, _config: Config) {
     const idx = state.players.findIndex((p) => p.id === playerId);
     if (idx !== -1) state.players.splice(idx, 1);
   },
@@ -259,32 +287,36 @@ const separateGame = defineGame(separateDefinition);
 const typedDefinition: GameDefinition<
   typeof gameStateSchema,
   typeof inputSchema,
-  Config,
+  typeof configSchema,
   CanvasRenderingContext2D
 > = {
   schema: gameStateSchema,
   inputSchema,
+  configSchema,
 
   createInitialState(config) {
     // config is typed as Config automatically
     return { tick: 0, players: [], gameOver: false };
   },
 
-  tick(tick, state, inputs) {
+  tick(tick, state, inputs, config) {
     // ✅ All parameters typed automatically from the GameDefinition annotation
     state.tick = tick;
+    console.log(config.maxPlayers);
   },
 
-  render(state, ctx) {
+  render(state, ctx, _config) {
     // ✅ Both typed
     ctx.fillRect(0, 0, state.tick, 10);
   },
 
-  onJoin(playerId, state) {
-    state.players.push({ id: playerId, x: 0, y: 0, score: 0 });
+  onJoin(playerId, state, config) {
+    if (state.players.length < config.maxPlayers) {
+      state.players.push({ id: playerId, x: 0, y: 0, score: 0 });
+    }
   },
 
-  onLeave(playerId, state) {
+  onLeave(playerId, state, _config) {
     const idx = state.players.findIndex((p) => p.id === playerId);
     if (idx !== -1) state.players.splice(idx, 1);
   },

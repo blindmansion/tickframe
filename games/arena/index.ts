@@ -11,13 +11,13 @@ import { defineGame } from "../../tickframe";
 import { gameSchema, inputSchema } from "./schema";
 
 // Import config
-import type { Config } from "./config";
-export { defaultConfig } from "./config";
+import { configSchema } from "./config";
+export { defaultConfig, configSchema } from "./config";
 export type { Config } from "./config";
 
 // Import game logic
 import { createInitialState } from "./init";
-import { tick, setConfig } from "./tick";
+import { tick } from "./tick";
 import { onJoin, onLeave } from "./players";
 import { render } from "./render";
 
@@ -28,13 +28,9 @@ import { render } from "./render";
 export const arenaGame = defineGame({
   schema: gameSchema,
   inputSchema,
+  configSchema,
 
-  // Wrap createInitialState to also set the config for tick
-  createInitialState(config: Config) {
-    setConfig(config); // Make config available to tick function
-    return createInitialState(config);
-  },
-
+  createInitialState,
   tick,
   render,
   onJoin,

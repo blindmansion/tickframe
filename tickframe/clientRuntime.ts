@@ -14,6 +14,7 @@ import type { PlayerInput, RenderFn, TickFn } from "./types";
 export interface ClientRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  C extends FieldType<unknown>,
   RenderContext
 > {
   /**
@@ -27,6 +28,16 @@ export interface ClientRuntimeOptions<
   inputSchema: I;
 
   /**
+   * The schema defining the game configuration.
+   */
+  configSchema: C;
+
+  /**
+   * The game configuration (validated, immutable).
+   */
+  config: Infer<C>;
+
+  /**
    * The initial game state (already created from config).
    */
   initialState: Infer<S>;
@@ -34,12 +45,12 @@ export interface ClientRuntimeOptions<
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>>;
+  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext>;
+  render: RenderFn<Infer<S>, RenderContext, Infer<C>>;
 
   /**
    * The player ID for this client.
@@ -66,13 +77,16 @@ const SEND_BUFFER_SIZE = 2048;
 export class ClientRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
+  C extends FieldType<unknown>,
   RenderContext
 > {
   private readonly schema: S;
   private readonly inputSchema: I;
+  private readonly configSchema: C;
+  private readonly config: Infer<C>;
   readonly playerId: string;
-  private readonly tickFn: TickFn<Infer<S>, Infer<I>>;
-  private readonly renderFn: RenderFn<Infer<S>, RenderContext>;
+  private readonly tickFn: TickFn<Infer<S>, Infer<I>, Infer<C>>;
+  private readonly renderFn: RenderFn<Infer<S>, RenderContext, Infer<C>>;
   private readonly renderContext: RenderContext;
   private readonly transport: ClientTransport;
 
@@ -90,9 +104,11 @@ export class ClientRuntime<
   // Per-player input buffers (indexed by tick)
   private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
 
-  constructor(options: ClientRuntimeOptions<S, I, RenderContext>) {
+  constructor(options: ClientRuntimeOptions<S, I, C, RenderContext>) {
     this.schema = options.schema;
     this.inputSchema = options.inputSchema;
+    this.configSchema = options.configSchema;
+    this.config = options.config;
     this.playerId = options.playerId;
     this.schema.assertValid(options.initialState);
     this.prevState = structuredClone(options.initialState);
@@ -135,6 +151,13 @@ export class ClientRuntime<
   }
 
   /**
+   * Get the game configuration.
+   */
+  getConfig(): Infer<C> {
+    return this.config;
+  }
+
+  /**
    * Advance the simulation by one tick.
    * Saves state to buffer for potential rollback.
    * @throws {ValidationError} If the tick function produces invalid state.
@@ -152,7 +175,7 @@ export class ClientRuntime<
       inputs.push({ playerId: this.playerId, input: localInput });
     }
 
-    this.tickFn(this.currentTick, this.currState, inputs);
+    this.tickFn(this.currentTick, this.currState, inputs, this.config);
     this.schema.assertValid(this.currState);
 
     // Save state to buffer for rollback/reconciliation
@@ -173,7 +196,7 @@ export class ClientRuntime<
       this.currState,
       alpha
     );
-    this.renderFn(renderState, this.renderContext);
+    this.renderFn(renderState, this.renderContext, this.config);
   }
 
   /**

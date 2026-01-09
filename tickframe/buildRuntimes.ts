@@ -1,4 +1,4 @@
-import type { FieldType } from "./schema";
+import type { FieldType, Infer } from "./schema";
 import { ClientRuntime } from "./clientRuntime";
 import { ServerRuntime } from "./serverRuntime";
 import type { ClientTransport, ServerTransport } from "./transport";
@@ -18,14 +18,13 @@ import type {
 export function toServerDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderContext
->(
-  game: GameDefinition<S, I, Config, RenderContext>
-): ServerDefinition<S, I, Config> {
+>(game: GameDefinition<S, I, C, RenderContext>): ServerDefinition<S, I, C> {
   return {
     schema: game.schema,
     inputSchema: game.inputSchema,
+    configSchema: game.configSchema,
     createInitialState: game.createInitialState,
     tick: game.tick,
     onJoin: game.onJoin,
@@ -39,14 +38,15 @@ export function toServerDefinition<
 export function toClientDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderContext
 >(
-  game: GameDefinition<S, I, Config, RenderContext>
-): ClientDefinition<S, I, Config, RenderContext> {
+  game: GameDefinition<S, I, C, RenderContext>
+): ClientDefinition<S, I, C, RenderContext> {
   return {
     schema: game.schema,
     inputSchema: game.inputSchema,
+    configSchema: game.configSchema,
     createInitialState: game.createInitialState,
     tick: game.tick,
     render: game.render,
@@ -63,16 +63,21 @@ export function toClientDefinition<
 export function createServerRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config
+  C extends FieldType<unknown>
 >(
-  definition: ServerDefinition<S, I, Config>,
+  definition: ServerDefinition<S, I, C>,
   transport: ServerTransport,
-  config: Config
-): ServerRuntime<S, I> {
+  config: Infer<C>
+): ServerRuntime<S, I, C> {
+  // Validate config against schema
+  definition.configSchema.assertValid(config);
+
   const initialState = definition.createInitialState(config);
   return new ServerRuntime({
     schema: definition.schema,
     inputSchema: definition.inputSchema,
+    configSchema: definition.configSchema,
+    config,
     initialState,
     tick: definition.tick,
     onJoin: definition.onJoin,
@@ -87,19 +92,24 @@ export function createServerRuntime<
 export function createClientRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderContext
 >(
-  definition: ClientDefinition<S, I, Config, RenderContext>,
+  definition: ClientDefinition<S, I, C, RenderContext>,
   playerId: string,
   transport: ClientTransport,
   renderContext: RenderContext,
-  config: Config
-): ClientRuntime<S, I, RenderContext> {
+  config: Infer<C>
+): ClientRuntime<S, I, C, RenderContext> {
+  // Validate config against schema
+  definition.configSchema.assertValid(config);
+
   const initialState = definition.createInitialState(config);
   return new ClientRuntime({
     schema: definition.schema,
     inputSchema: definition.inputSchema,
+    configSchema: definition.configSchema,
+    config,
     initialState,
     tick: definition.tick,
     render: definition.render,

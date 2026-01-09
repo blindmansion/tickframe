@@ -3,12 +3,17 @@
  * Draws the game state to a canvas.
  */
 
+import type { Config } from "./config";
 import type { GameState } from "./schema";
 
-export function render(state: GameState, ctx: CanvasRenderingContext2D): void {
+export function render(
+  state: GameState,
+  ctx: CanvasRenderingContext2D,
+  config: Config
+): void {
   // Clear
   ctx.fillStyle = "#1a1a2e";
-  ctx.fillRect(0, 0, state.arenaWidth, state.arenaHeight);
+  ctx.fillRect(0, 0, config.arenaWidth, config.arenaHeight);
 
   // Draw players
   for (const player of state.players) {
@@ -35,12 +40,7 @@ export function render(state: GameState, ctx: CanvasRenderingContext2D): void {
     const barWidth = 30;
     const barHeight = 4;
     ctx.fillStyle = "#e94560";
-    ctx.fillRect(
-      player.x - barWidth / 2,
-      player.y - 25,
-      barWidth,
-      barHeight
-    );
+    ctx.fillRect(player.x - barWidth / 2, player.y - 25, barWidth, barHeight);
     ctx.fillStyle = "#4ecca3";
     ctx.fillRect(
       player.x - barWidth / 2,

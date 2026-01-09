@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "bun:test";
+import { describe, it, expect } from "bun:test";
 import { schema, number, string, array } from "../tickframe/schema";
 import {
   createTestHarness,
@@ -24,26 +24,29 @@ const inputSchema = schema({
   dx: number(),
 });
 
+// Empty config schema for simple test game
+const configSchema = schema({});
+
 type GameState = typeof gameSchema._type;
 type Input = typeof inputSchema._type;
+type Config = typeof configSchema._type;
 type RenderResult = { tick: number; playerCount: number };
 
-// Config is empty for this simple test game
-type Config = Record<string, never>;
 const testConfig: Config = {};
 
 function createTestGame(): GameDefinition<
   typeof gameSchema,
   typeof inputSchema,
-  Config,
+  typeof configSchema,
   TestRenderContext<RenderResult>
 > {
   return {
     schema: gameSchema,
     inputSchema,
+    configSchema,
     createInitialState: () => ({ tick: 0, players: [] }),
 
-    tick(tick, state, inputs) {
+    tick(tick, state, inputs, _config) {
       state.tick = tick;
       for (const { playerId, input } of inputs) {
         const player = state.players.find((p) => p.id === playerId);
@@ -53,18 +56,18 @@ function createTestGame(): GameDefinition<
       }
     },
 
-    render(state, ctx) {
+    render(state, ctx, _config) {
       ctx.display("frame", {
         tick: state.tick,
         playerCount: state.players.length,
       });
     },
 
-    onJoin(playerId, state) {
+    onJoin(playerId, state, _config) {
       state.players.push({ id: playerId, x: 0 });
     },
 
-    onLeave(playerId, state) {
+    onLeave(playerId, state, _config) {
       const idx = state.players.findIndex((p) => p.id === playerId);
       if (idx !== -1) state.players.splice(idx, 1);
     },

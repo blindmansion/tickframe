@@ -17,33 +17,38 @@ export interface PlayerInput<I> {
  * @param tick - The current tick number (0-indexed).
  * @param state - The current game state (mutate in place).
  * @param inputs - Array of player inputs for this tick, sorted by playerId for determinism.
+ * @param config - The game configuration (read-only).
  */
-export type TickFn<T, I> = (
+export type TickFn<T, I, C> = (
   tick: number,
   state: T,
-  inputs: PlayerInput<I>[]
+  inputs: PlayerInput<I>[],
+  config: C
 ) => void;
 
 /**
  * Render function called each frame.
  * @param state - The interpolated game state (read-only).
  * @param ctx - The rendering context.
+ * @param config - The game configuration (read-only).
  */
-export type RenderFn<T, Ctx> = (state: T, ctx: Ctx) => void;
+export type RenderFn<T, Ctx, C> = (state: T, ctx: Ctx, config: C) => void;
 
 /**
  * Called when a player joins the game.
  * @param playerId - The ID of the joining player.
  * @param state - The current game state (mutate to add player).
+ * @param config - The game configuration (read-only).
  */
-export type OnJoinFn<T> = (playerId: string, state: T) => void;
+export type OnJoinFn<T, C> = (playerId: string, state: T, config: C) => void;
 
 /**
  * Called when a player leaves the game.
  * @param playerId - The ID of the leaving player.
  * @param state - The current game state (mutate to remove player).
+ * @param config - The game configuration (read-only).
  */
-export type OnLeaveFn<T> = (playerId: string, state: T) => void;
+export type OnLeaveFn<T, C> = (playerId: string, state: T, config: C) => void;
 
 // =============================================================================
 // Game Definition
@@ -56,13 +61,13 @@ export type OnLeaveFn<T> = (playerId: string, state: T) => void;
  *
  * @typeParam S - The state schema type.
  * @typeParam I - The input schema type.
- * @typeParam Config - The configuration type for creating initial state.
+ * @typeParam C - The config schema type.
  * @typeParam RenderContext - The rendering context type.
  */
 export interface GameDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderContext
 > {
   /**
@@ -76,31 +81,37 @@ export interface GameDefinition<
   inputSchema: I;
 
   /**
+   * The schema defining the game configuration.
+   * Config is validated, immutable, and can be sent to clients.
+   */
+  configSchema: C;
+
+  /**
    * Creates the initial game state from configuration.
    * @param config - The game configuration.
    * @returns The initial game state.
    */
-  createInitialState: (config: Config) => Infer<S>;
+  createInitialState: (config: Infer<C>) => Infer<S>;
 
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>>;
+  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext>;
+  render: RenderFn<Infer<S>, RenderContext, Infer<C>>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>>;
+  onJoin: OnJoinFn<Infer<S>, Infer<C>>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>>;
+  onLeave: OnLeaveFn<Infer<S>, Infer<C>>;
 }
 
 // =============================================================================
@@ -113,12 +124,12 @@ export interface GameDefinition<
  *
  * @typeParam S - The state schema type.
  * @typeParam I - The input schema type.
- * @typeParam Config - The configuration type for creating initial state.
+ * @typeParam C - The config schema type.
  */
 export interface ServerDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config
+  C extends FieldType<unknown>
 > {
   /**
    * The schema defining the game state structure.
@@ -131,26 +142,31 @@ export interface ServerDefinition<
   inputSchema: I;
 
   /**
+   * The schema defining the game configuration.
+   */
+  configSchema: C;
+
+  /**
    * Creates the initial game state from configuration.
    * @param config - The game configuration.
    * @returns The initial game state.
    */
-  createInitialState: (config: Config) => Infer<S>;
+  createInitialState: (config: Infer<C>) => Infer<S>;
 
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>>;
+  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>>;
+  onJoin: OnJoinFn<Infer<S>, Infer<C>>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>>;
+  onLeave: OnLeaveFn<Infer<S>, Infer<C>>;
 }
 
 // =============================================================================
@@ -163,13 +179,13 @@ export interface ServerDefinition<
  *
  * @typeParam S - The state schema type.
  * @typeParam I - The input schema type.
- * @typeParam Config - The configuration type for creating initial state.
+ * @typeParam C - The config schema type.
  * @typeParam RenderContext - The rendering context type.
  */
 export interface ClientDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderContext
 > {
   /**
@@ -183,21 +199,26 @@ export interface ClientDefinition<
   inputSchema: I;
 
   /**
+   * The schema defining the game configuration.
+   */
+  configSchema: C;
+
+  /**
    * Creates the initial game state from configuration.
    * @param config - The game configuration.
    * @returns The initial game state.
    */
-  createInitialState: (config: Config) => Infer<S>;
+  createInitialState: (config: Infer<C>) => Infer<S>;
 
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>>;
+  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext>;
+  render: RenderFn<Infer<S>, RenderContext, Infer<C>>;
 }
 
 // =============================================================================
@@ -213,27 +234,28 @@ export interface ClientDefinition<
  * const game = defineGame({
  *   schema: myStateSchema,
  *   inputSchema: myInputSchema,
- *   createInitialState(config: { mapSize: number }) {
+ *   configSchema: schema({ mapSize: number() }),
+ *   createInitialState(config) {
  *     return { width: config.mapSize, players: [] };
  *   },
- *   tick(tick, state, inputs) {
- *     // state and inputs are fully typed
+ *   tick(tick, state, inputs, config) {
+ *     // state, inputs, and config are fully typed
  *   },
- *   render(state, ctx: CanvasRenderingContext2D) {
- *     // state and ctx are fully typed
+ *   render(state, ctx: CanvasRenderingContext2D, config) {
+ *     // state, ctx, and config are fully typed
  *   },
- *   onJoin(playerId, state) { ... },
- *   onLeave(playerId, state) { ... },
+ *   onJoin(playerId, state, config) { ... },
+ *   onLeave(playerId, state, config) { ... },
  * });
  * ```
  */
 export function defineGame<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  Config,
+  C extends FieldType<unknown>,
   RenderContext
 >(
-  definition: GameDefinition<S, I, Config, RenderContext>
-): GameDefinition<S, I, Config, RenderContext> {
+  definition: GameDefinition<S, I, C, RenderContext>
+): GameDefinition<S, I, C, RenderContext> {
   return definition;
 }
