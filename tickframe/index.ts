@@ -11,10 +11,19 @@ export {
   string,
   ValidationError,
 } from "./schema";
-export type { FieldType, Infer, InterpolateFn, Ref, ValidateFn } from "./schema";
+export type {
+  FieldType,
+  Infer,
+  InterpolateFn,
+  Ref,
+  ValidateFn,
+} from "./schema";
 
 // Interpolation
 export { interpolate, lerp, lerpAngle, snap } from "./interpolation";
+
+// Comparison
+export { stateEquals } from "./comparison";
 
 // Transport
 export type { ClientTransport, ServerTransport } from "./transport";
