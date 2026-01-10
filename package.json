@@ -4,6 +4,8 @@
   "type": "module",
   "exports": {
     ".": "./tickframe/index.ts",
+    "./browser": "./tickframe/browser/index.ts",
+    "./server": "./tickframe/server/index.ts",
     "./testing": "./tickframe/testing/index.ts"
   },
   "scripts": {
