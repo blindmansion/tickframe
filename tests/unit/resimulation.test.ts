@@ -1,8 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { InputBuffer } from "../tickframe/buffers";
-import { gatherInputs, resimulate } from "../tickframe/simulation";
-import { number, schema } from "../tickframe/schema";
-import type { PlayerInput, TickFn } from "../tickframe/runtime/types";
+import {
+  InputBuffer,
+  gatherInputs,
+  resimulate,
+  number,
+  schema,
+  type TickFn,
+} from "tickframe";
 
 // =============================================================================
 // Test Fixtures

@@ -2,6 +2,45 @@
 
 This document describes the testing infrastructure for Tickframe and provides guidance on how to test different aspects of your game.
 
+## Directory Structure
+
+```
+tests/
+├── fixtures/           # Shared test fixtures
+│   └── games.ts        # Reusable game definitions
+├── unit/               # Unit tests (no harness needed)
+│   ├── buffers.test.ts # InputBuffer, StateBuffer
+│   ├── comparison.test.ts # stateEquals
+│   ├── map.test.ts     # Map schema type
+│   ├── ref.test.ts     # Ref schema type
+│   ├── resimulation.test.ts # gatherInputs, resimulate
+│   ├── sync.test.ts    # ManualClock, TickSynchronizer
+│   ├── server.test.ts  # Server transport, registry
+│   └── browser.test.ts # Client transport, input handling
+└── integration/        # Integration tests (use harnesses)
+    ├── harness.test.ts # createTestHarness functionality
+    ├── loop.test.ts    # ServerLoop lifecycle
+    └── network.test.ts # createNetworkHarness, NetworkSimulator
+```
+
+### Shared Fixtures
+
+The `tests/fixtures/games.ts` file contains reusable game definitions:
+
+- **`minimalGame`** — Simplest possible game (just tracks tick count)
+- **`inputGame`** — Game where input modifies state value
+- **`playerGame`** — Game with player join/leave and per-player state
+- **`resimGame`** — Game for testing resimulation (x, y coordinates)
+
+Use these in your integration tests instead of defining games inline:
+
+```typescript
+import { playerGame } from "../fixtures/games";
+import { createTestHarness } from "tickframe/testing";
+
+const harness = createTestHarness(playerGame, {});
+```
+
 ## Test Layers
 
 Tickframe tests are organized into three layers, each appropriate for different types of testing:

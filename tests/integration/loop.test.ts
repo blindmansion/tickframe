@@ -1,42 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import { ManualClock, number, schema } from "tickframe";
+import { ManualClock } from "tickframe";
 import { createTestHarness } from "tickframe/testing";
 import { ServerLoop } from "tickframe/server";
+import { inputGame } from "../fixtures/games";
 
-// =============================================================================
-// Test Game Definition
-// =============================================================================
-
-const gameSchema = schema({
-  tick: number(),
-  value: number(),
-});
-
-const inputSchema = schema({
-  increment: number(),
-});
-
-interface TestRenderContext {
-  display(id: string, value: unknown): void;
-}
-
-const testGame = {
-  schema: gameSchema,
-  inputSchema,
-  createInitialState: () => ({ tick: 0, value: 0 }),
-  tick: (tick: number, state: { tick: number; value: number }) => {
-    state.tick = tick;
-  },
-  render: (
-    _playerId: string,
-    state: { tick: number; value: number },
-    ctx: TestRenderContext
-  ) => {
-    ctx.display("state", state);
-  },
-  onJoin: () => {},
-  onLeave: () => {},
-};
+// Use the shared input game fixture (has tick tracking)
+const testGame = inputGame;
 
 // =============================================================================
 // ServerLoop Tests

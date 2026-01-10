@@ -1,77 +1,13 @@
 import { describe, it, expect } from "bun:test";
-import {
-  schema,
-  number,
-  string,
-  array,
-  MessageType,
-  type GameDefinition,
-} from "tickframe";
-import { createTestHarness, type TestRenderContext } from "tickframe/testing";
+import { MessageType } from "tickframe";
+import { createTestHarness } from "tickframe/testing";
+import { playerGame, type PlayerGameConfig } from "../fixtures/games";
 
 // =============================================================================
-// Minimal Test Game
+// Test Configuration
 // =============================================================================
 
-const playerSchema = schema({
-  id: string(),
-  x: number(),
-});
-
-const gameSchema = schema({
-  tick: number(),
-  players: array(playerSchema),
-});
-
-const inputSchema = schema({
-  dx: number(),
-});
-
-type GameState = typeof gameSchema._type;
-type Input = typeof inputSchema._type;
-type Config = Record<string, never>;
-type RenderResult = { tick: number; playerCount: number };
-
-const testConfig: Config = {};
-
-function createTestGame(): GameDefinition<
-  typeof gameSchema,
-  typeof inputSchema,
-  Config,
-  TestRenderContext<RenderResult>
-> {
-  return {
-    schema: gameSchema,
-    inputSchema,
-    createInitialState: () => ({ tick: 0, players: [] }),
-
-    tick(tick, state, inputs, _config) {
-      state.tick = tick;
-      for (const { playerId, input } of inputs) {
-        const player = state.players.find((p) => p.id === playerId);
-        if (player) {
-          player.x += input.dx;
-        }
-      }
-    },
-
-    render(_playerId, state, ctx, _config) {
-      ctx.display("frame", {
-        tick: state.tick,
-        playerCount: state.players.length,
-      });
-    },
-
-    onJoin(playerId, state, _config) {
-      state.players.push({ id: playerId, x: 0 });
-    },
-
-    onLeave(playerId, state, _config) {
-      const idx = state.players.findIndex((p) => p.id === playerId);
-      if (idx !== -1) state.players.splice(idx, 1);
-    },
-  };
-}
+const testConfig: PlayerGameConfig = {};
 
 // =============================================================================
 // Harness Setup Tests
@@ -79,14 +15,14 @@ function createTestGame(): GameDefinition<
 
 describe("test harness setup", () => {
   it("creates harness with server only", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     expect(harness.server).toBeDefined();
     expect(Object.keys(harness.clients)).toHaveLength(0);
   });
 
   it("starts with initial state", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const serverState = harness.server.getState();
     expect(serverState.tick).toBe(0);
@@ -94,7 +30,7 @@ describe("test harness setup", () => {
   });
 
   it("connect adds client to harness", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
 
@@ -104,7 +40,7 @@ describe("test harness setup", () => {
   });
 
   it("connect throws for duplicate player ID", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
 
@@ -114,7 +50,7 @@ describe("test harness setup", () => {
   });
 
   it("disconnect removes client from harness", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
     expect(harness.clients["alice"]).toBeDefined();
@@ -124,7 +60,7 @@ describe("test harness setup", () => {
   });
 
   it("disconnect throws for unknown player", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     expect(() => harness.disconnect("unknown")).toThrow(
       'Player "unknown" is not connected'
@@ -138,7 +74,7 @@ describe("test harness setup", () => {
 
 describe("player join/leave", () => {
   it("adds player on connect after tick", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
     // Join is buffered until next tick
@@ -150,7 +86,7 @@ describe("player join/leave", () => {
   });
 
   it("removes player on disconnect after tick", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
     harness.server.doTick();
@@ -162,7 +98,7 @@ describe("player join/leave", () => {
   });
 
   it("client is ready after server broadcasts state", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
 
@@ -176,7 +112,7 @@ describe("player join/leave", () => {
   });
 
   it("mid-game join receives current state", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     // Server runs for a while
     harness.server.doTick(); // tick 0
@@ -202,7 +138,7 @@ describe("player join/leave", () => {
 
 describe("message routing", () => {
   it("client input reaches server", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
     harness.server.doTick(); // Process join, server now at tick 1
@@ -221,7 +157,7 @@ describe("message routing", () => {
   });
 
   it("server broadcasts state to all clients", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
     harness.connect("bob");
@@ -234,7 +170,7 @@ describe("message routing", () => {
   });
 
   it("disconnected client stops receiving broadcasts", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
     harness.server.doTick(); // tick 0
@@ -254,7 +190,7 @@ describe("message routing", () => {
 
 describe("render capture", () => {
   it("captures render output via display()", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     harness.connect("alice");
     harness.server.doTick(); // Broadcasts state, initializes client
@@ -270,7 +206,7 @@ describe("render capture", () => {
   });
 
   it("clears render output", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     // Client must receive state before it can render
     harness.connect("alice");
@@ -290,7 +226,7 @@ describe("render capture", () => {
 
 describe("tick progression", () => {
   it("server tick increments", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     expect(harness.server.tick).toBe(0);
     harness.server.doTick();
@@ -300,7 +236,7 @@ describe("tick progression", () => {
   });
 
   it("client tick increments independently", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
 
@@ -328,7 +264,7 @@ describe("tick progression", () => {
 describe("tick numbers in messages", () => {
   describe("client input tick", () => {
     it("input is stored at the client's tick, not server's tick", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       harness.connect("alice");
       harness.server.doTick(); // Server processes tick 0, now at tick 1
@@ -344,7 +280,7 @@ describe("tick numbers in messages", () => {
     });
 
     it("inputs at different client ticks are stored separately", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       harness.connect("alice");
       harness.server.doTick(); // Server at tick 1
@@ -368,7 +304,7 @@ describe("tick numbers in messages", () => {
     });
 
     it("server applies input at the correct tick", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       harness.connect("alice");
 
@@ -399,7 +335,7 @@ describe("tick numbers in messages", () => {
 
   describe("server state tick", () => {
     it("client receives state with correct tick number", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       const alice = harness.connect("alice");
 
@@ -414,7 +350,7 @@ describe("tick numbers in messages", () => {
     });
 
     it("lastServerTick updates with each broadcast", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       const alice = harness.connect("alice");
 
@@ -429,7 +365,7 @@ describe("tick numbers in messages", () => {
     });
 
     it("client stores received state in buffer at correct tick", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       harness.connect("alice");
       harness.server.doTick(); // Tick 0: alice joins, state broadcast
@@ -446,7 +382,7 @@ describe("tick numbers in messages", () => {
     });
 
     it("multiple clients receive same tick number", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       const alice = harness.connect("alice");
       const bob = harness.connect("bob");
@@ -465,7 +401,7 @@ describe("tick numbers in messages", () => {
 
   describe("end-to-end tick synchronization", () => {
     it("input sent for future tick is applied when server reaches that tick", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       harness.connect("alice");
       harness.server.doTick(); // Tick 0, server now at 1
@@ -491,7 +427,7 @@ describe("tick numbers in messages", () => {
     });
 
     it("accumulates inputs across multiple ticks", () => {
-      const harness = createTestHarness(createTestGame(), testConfig);
+      const harness = createTestHarness(playerGame, testConfig);
 
       harness.connect("alice");
       // Server tick 0: alice joins, state broadcast
@@ -525,7 +461,7 @@ describe("tick numbers in messages", () => {
 
 describe("ping/pong", () => {
   it("client can send ping and receives pong with same timestamp", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
 
@@ -542,7 +478,7 @@ describe("ping/pong", () => {
   });
 
   it("multiple pings update lastPongTimestamp", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
 
@@ -557,7 +493,7 @@ describe("ping/pong", () => {
   });
 
   it("each client gets their own pong response", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
     const bob = harness.connect("bob");
@@ -574,7 +510,7 @@ describe("ping/pong", () => {
   });
 
   it("ping/pong works alongside normal game messages", () => {
-    const harness = createTestHarness(createTestGame(), testConfig);
+    const harness = createTestHarness(playerGame, testConfig);
 
     const alice = harness.connect("alice");
 

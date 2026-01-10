@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ManualClock, number, schema } from "tickframe";
+import { ManualClock } from "tickframe";
 import {
   createNetworkHarness,
   INSTANT,
@@ -12,48 +12,10 @@ import {
   withLatencySpike,
   waitForReady,
 } from "tickframe/testing";
+import { inputGame } from "../fixtures/games";
 
-// =============================================================================
-// Test Game Definition
-// =============================================================================
-
-const gameSchema = schema({
-  tick: number(),
-  value: number(),
-});
-
-const inputSchema = schema({
-  increment: number(),
-});
-
-interface TestRenderContext {
-  display(id: string, value: unknown): void;
-}
-
-const testGame = {
-  schema: gameSchema,
-  inputSchema,
-  createInitialState: () => ({ tick: 0, value: 0 }),
-  tick: (
-    tick: number,
-    state: { tick: number; value: number },
-    inputs: { playerId: string; input: { increment: number } }[]
-  ) => {
-    state.tick = tick;
-    for (const { input } of inputs) {
-      state.value += input.increment;
-    }
-  },
-  render: (
-    _playerId: string,
-    state: { tick: number; value: number },
-    ctx: TestRenderContext
-  ) => {
-    ctx.display("state", state);
-  },
-  onJoin: () => {},
-  onLeave: () => {},
-};
+// Use the shared input game fixture
+const testGame = inputGame;
 
 // =============================================================================
 // SeededRandom Tests
