@@ -174,29 +174,72 @@ export interface TestHarness<
   /** The server runtime */
   server: ServerRuntime<S, I, C>;
 
-  /** Test clients keyed by player ID */
+  /** Currently connected clients keyed by player ID */
   clients: Record<string, TestClient<S, I, C, RenderResult>>;
 
-  /** Trigger a player join (buffers for next server tick) */
-  playerJoin(playerId: string): void;
+  /**
+   * Simulate a client connecting to the server.
+   *
+   * This performs the full connection sequence:
+   * 1. Creates client transport and wires it to server
+   * 2. Calls server.playerJoined() to buffer the join
+   * 3. Creates client runtime (uninitialized until server broadcasts state)
+   *
+   * The client won't be ready until server.doTick() broadcasts state.
+   *
+   * @param playerId - The ID for this player
+   * @returns The test client wrapper
+   * @throws Error if player is already connected
+   */
+  connect(playerId: string): TestClient<S, I, C, RenderResult>;
 
-  /** Trigger a player leave (buffers for next server tick) */
-  playerLeave(playerId: string): void;
+  /**
+   * Simulate a client disconnecting from the server.
+   *
+   * This performs the full disconnection sequence:
+   * 1. Calls server.playerLeft() to buffer the leave
+   * 2. Unwires and removes the client transport
+   * 3. Removes the client from harness.clients
+   *
+   * @param playerId - The ID of the player to disconnect
+   * @throws Error if player is not connected
+   */
+  disconnect(playerId: string): void;
 }
 
 /**
- * Create a fully wired test harness from a GameDefinition.
- * Sets up mock transports that simulate network communication.
+ * Create a test harness from a GameDefinition.
  *
- * Note: Clients start uninitialized and won't be ready until they receive
- * a STATE message from the server. Call `server.doTick()` to broadcast
- * state to clients before calling client methods like doTick/doRender/sendInput.
+ * The harness starts with only the server running. Use `connect()` to add
+ * clients dynamically during tests, simulating realistic connection flow.
+ *
+ * @example
+ * ```ts
+ * const harness = createTestHarness(game, config);
+ *
+ * // Server runs for a bit
+ * harness.server.doTick();
+ *
+ * // Alice connects mid-game
+ * const alice = harness.connect("alice");
+ * harness.server.doTick(); // Processes join, broadcasts state
+ *
+ * // Now alice is ready
+ * expect(alice.runtime.isReady).toBe(true);
+ *
+ * // Bob joins later
+ * const bob = harness.connect("bob");
+ * harness.server.doTick();
+ *
+ * // Alice disconnects
+ * harness.disconnect("alice");
+ * harness.server.doTick(); // Processes leave
+ * ```
  *
  * @param game - The complete game definition (must use TestRenderContext<T>)
- * @param playerIds - Array of player IDs to create clients for
  * @param config - The game configuration passed to createInitialState
  * @param options - Optional runtime options (defaults to DEFAULT_RUNTIME_OPTIONS)
- * @returns Test harness with server and client runtimes
+ * @returns Test harness with server and dynamic client management
  */
 export function createTestHarness<
   S extends FieldType<unknown>,
@@ -205,7 +248,6 @@ export function createTestHarness<
   RenderResult
 >(
   game: GameDefinition<S, I, C, TestRenderContext<RenderResult>>,
-  playerIds: string[],
   config: C,
   options: RuntimeOptions = DEFAULT_RUNTIME_OPTIONS
 ): TestHarness<S, I, C, RenderResult> {
@@ -214,62 +256,82 @@ export function createTestHarness<
 
   // Create server runtime
   const serverDef = toServerDefinition(game);
-  const server = createServerRuntime(
-    serverDef,
-    serverTransport,
-    config,
-    options
-  );
-
-  // Create client runtimes
-  const clients: Record<string, TestClient<S, I, C, RenderResult>> = {};
   const clientDef = toClientDefinition(game);
 
-  for (const playerId of playerIds) {
-    // Create client transport
-    const clientTransport = new MockClientTransport();
+  const server = createServerRuntime(serverDef, serverTransport, config, options);
 
-    // Wire client -> server
-    clientTransport._onSend = (data) => {
-      serverTransport._receiveMessage(playerId, data);
-    };
+  // Connected clients
+  const clients: Record<string, TestClient<S, I, C, RenderResult>> = {};
 
-    // Register with server transport for server -> client
-    serverTransport._registerClient(playerId, clientTransport);
-
-    // Create render context for this client
-    const { context: renderContext, renders } =
-      createTestRenderContext<RenderResult>();
-
-    // Create client runtime
-    const runtime = createClientRuntime(
-      clientDef,
-      playerId,
-      clientTransport,
-      renderContext,
-      config,
-      options
-    );
-
-    clients[playerId] = {
-      runtime,
-      renders,
-      clearRenders(): void {
-        for (const key of Object.keys(renders)) {
-          delete renders[key];
-        }
-      },
-    };
-  }
+  // Track transports for cleanup on disconnect
+  const clientTransports = new Map<string, MockClientTransport>();
 
   return {
     server,
     clients,
-    playerJoin(playerId: string): void {
+
+    connect(playerId: string): TestClient<S, I, C, RenderResult> {
+      if (clients[playerId]) {
+        throw new Error(`Player "${playerId}" is already connected`);
+      }
+
+      // Create and wire transport
+      const clientTransport = new MockClientTransport();
+      clientTransport._onSend = (data) => {
+        serverTransport._receiveMessage(playerId, data);
+      };
+      serverTransport._registerClient(playerId, clientTransport);
+      clientTransports.set(playerId, clientTransport);
+
+      // Notify server of join (buffered until next tick)
       server.playerJoined(playerId);
+
+      // Create render context for this client
+      const { context: renderContext, renders } =
+        createTestRenderContext<RenderResult>();
+
+      // Create client runtime (uninitialized until first STATE)
+      const runtime = createClientRuntime(
+        clientDef,
+        playerId,
+        clientTransport,
+        renderContext,
+        config,
+        options
+      );
+
+      const testClient: TestClient<S, I, C, RenderResult> = {
+        runtime,
+        renders,
+        clearRenders(): void {
+          for (const key of Object.keys(renders)) {
+            delete renders[key];
+          }
+        },
+      };
+
+      clients[playerId] = testClient;
+      return testClient;
     },
-    playerLeave(playerId: string): void {
+
+    disconnect(playerId: string): void {
+      const client = clients[playerId];
+      if (!client) {
+        throw new Error(`Player "${playerId}" is not connected`);
+      }
+
+      // Notify server of leave (buffered until next tick)
       server.playerLeft(playerId);
+
+      // Unwire transport
+      const transport = clientTransports.get(playerId);
+      if (transport) {
+        serverTransport._unregisterClient(playerId);
+        clientTransports.delete(playerId);
+      }
+
+      // Remove from clients
+      delete clients[playerId];
     },
   };
 }
