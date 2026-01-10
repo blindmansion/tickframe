@@ -52,7 +52,7 @@ function createTestGame(): GameDefinition<
       }
     },
 
-    render(state, ctx, _config) {
+    render(_playerId, state, ctx, _config) {
       ctx.display("frame", {
         tick: state.tick,
         playerCount: state.players.length,
@@ -137,12 +137,15 @@ describe("message routing", () => {
     const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
 
     harness.playerJoin("alice");
-    harness.server.doTick(); // Process join
+    harness.server.doTick(); // Process join, server now at tick 1
 
-    // Client sends input
+    // Sync client to server tick
+    harness.clients["alice"].runtime.doTick(); // Client now at tick 1
+
+    // Client sends input for tick 1
     harness.clients["alice"].runtime.sendInput({ dx: 5 });
 
-    // Server processes input on next tick
+    // Server processes tick 1 with alice's input
     harness.server.doTick();
 
     const player = harness.server.getState().players[0];
@@ -219,5 +222,213 @@ describe("tick progression", () => {
     expect(harness.clients["alice"].runtime.tick).toBe(0);
     harness.clients["alice"].runtime.doTick();
     expect(harness.clients["alice"].runtime.tick).toBe(1);
+  });
+});
+
+// =============================================================================
+// Tick Numbers in Messages
+// =============================================================================
+
+describe("tick numbers in messages", () => {
+  describe("client input tick", () => {
+    it("input is stored at the client's tick, not server's tick", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.playerJoin("alice");
+      harness.server.doTick(); // Server processes tick 0, now at tick 1
+
+      // Client is still at tick 0, sends input for tick 0
+      harness.clients["alice"].runtime.sendInput({ dx: 10 });
+
+      // Check server's input buffer - input should be at tick 0
+      const inputBuffer = harness.server.getInputBuffer("alice");
+      expect(inputBuffer).toBeDefined();
+      expect(inputBuffer!.get(0)).toEqual({ dx: 10 });
+      expect(inputBuffer!.get(1)).toBeUndefined();
+    });
+
+    it("inputs at different client ticks are stored separately", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.playerJoin("alice");
+      harness.server.doTick(); // Server at tick 1
+
+      // Client sends input at tick 0
+      harness.clients["alice"].runtime.sendInput({ dx: 5 });
+
+      // Client advances and sends input at tick 1
+      harness.clients["alice"].runtime.doTick();
+      harness.clients["alice"].runtime.sendInput({ dx: 15 });
+
+      // Client advances and sends input at tick 2
+      harness.clients["alice"].runtime.doTick();
+      harness.clients["alice"].runtime.sendInput({ dx: 25 });
+
+      // Check server's input buffer has all inputs at correct ticks
+      const inputBuffer = harness.server.getInputBuffer("alice");
+      expect(inputBuffer!.get(0)).toEqual({ dx: 5 });
+      expect(inputBuffer!.get(1)).toEqual({ dx: 15 });
+      expect(inputBuffer!.get(2)).toEqual({ dx: 25 });
+    });
+
+    it("server applies input at the correct tick", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.playerJoin("alice");
+
+      // Client sends input for tick 0 before server processes tick 0
+      harness.clients["alice"].runtime.sendInput({ dx: 7 });
+
+      // Server processes tick 0 - should apply the input
+      harness.server.doTick();
+
+      const player = harness.server.getState().players[0];
+      expect(player.x).toBe(7);
+    });
+  });
+
+  describe("server state tick", () => {
+    it("client receives state with correct tick number", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      // Initially no server state received
+      expect(harness.clients["alice"].runtime.lastServerTick).toBeUndefined();
+
+      // Server broadcasts state at tick 0
+      harness.server.doTick();
+
+      // Client should have received state for tick 0
+      expect(harness.clients["alice"].runtime.lastServerTick).toBe(0);
+    });
+
+    it("lastServerTick updates with each broadcast", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.server.doTick(); // Broadcasts tick 0
+      expect(harness.clients["alice"].runtime.lastServerTick).toBe(0);
+
+      harness.server.doTick(); // Broadcasts tick 1
+      expect(harness.clients["alice"].runtime.lastServerTick).toBe(1);
+
+      harness.server.doTick(); // Broadcasts tick 2
+      expect(harness.clients["alice"].runtime.lastServerTick).toBe(2);
+    });
+
+    it("client stores received state in buffer at correct tick", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.playerJoin("alice");
+      harness.server.doTick(); // Tick 0: alice joins, state broadcast
+
+      // Client's state buffer should have state at tick 0
+      const stateBuffer = harness.clients["alice"].runtime.getStateBuffer();
+      expect(stateBuffer.has(0)).toBe(true);
+
+      // Load state and verify it matches server state at tick 0
+      const storedState = stateBuffer.load(0);
+      expect(storedState).toBeDefined();
+      expect(storedState!.players).toHaveLength(1);
+      expect(storedState!.players[0].id).toBe("alice");
+    });
+
+    it("multiple clients receive same tick number", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice", "bob", "charlie"],
+        testConfig
+      );
+
+      harness.server.doTick();
+      harness.server.doTick();
+      harness.server.doTick(); // Tick 2
+
+      // All clients should have received tick 2
+      expect(harness.clients["alice"].runtime.lastServerTick).toBe(2);
+      expect(harness.clients["bob"].runtime.lastServerTick).toBe(2);
+      expect(harness.clients["charlie"].runtime.lastServerTick).toBe(2);
+    });
+  });
+
+  describe("end-to-end tick synchronization", () => {
+    it("input sent for future tick is applied when server reaches that tick", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.playerJoin("alice");
+      harness.server.doTick(); // Tick 0, server now at 1
+
+      // Client advances ahead of server
+      harness.clients["alice"].runtime.doTick(); // Client at 1
+      harness.clients["alice"].runtime.doTick(); // Client at 2
+      harness.clients["alice"].runtime.doTick(); // Client at 3
+
+      // Client sends input for tick 3
+      harness.clients["alice"].runtime.sendInput({ dx: 100 });
+
+      // Server processes ticks 1 and 2 - input not applied yet
+      harness.server.doTick(); // Tick 1
+      expect(harness.server.getState().players[0].x).toBe(0);
+
+      harness.server.doTick(); // Tick 2
+      expect(harness.server.getState().players[0].x).toBe(0);
+
+      // Server processes tick 3 - input should be applied
+      harness.server.doTick(); // Tick 3
+      expect(harness.server.getState().players[0].x).toBe(100);
+    });
+
+    it("accumulates inputs across multiple ticks", () => {
+      const harness = createTestHarness(
+        createTestGame(),
+        ["alice"],
+        testConfig
+      );
+
+      harness.playerJoin("alice");
+
+      // Send inputs for ticks 0, 1, 2
+      harness.clients["alice"].runtime.sendInput({ dx: 1 }); // tick 0
+      harness.clients["alice"].runtime.doTick();
+      harness.clients["alice"].runtime.sendInput({ dx: 2 }); // tick 1
+      harness.clients["alice"].runtime.doTick();
+      harness.clients["alice"].runtime.sendInput({ dx: 3 }); // tick 2
+
+      // Server processes all ticks
+      harness.server.doTick(); // Tick 0: +1
+      expect(harness.server.getState().players[0].x).toBe(1);
+
+      harness.server.doTick(); // Tick 1: +2
+      expect(harness.server.getState().players[0].x).toBe(3);
+
+      harness.server.doTick(); // Tick 2: +3
+      expect(harness.server.getState().players[0].x).toBe(6);
+    });
   });
 });

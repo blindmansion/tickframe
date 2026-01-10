@@ -28,11 +28,17 @@ export type TickFn<T, I, C> = (
 
 /**
  * Render function called each frame.
+ * @param playerId - The local player's ID.
  * @param state - The interpolated game state (read-only).
  * @param ctx - The rendering context.
  * @param config - The game configuration (read-only).
  */
-export type RenderFn<T, Ctx, C> = (state: T, ctx: Ctx, config: C) => void;
+export type RenderFn<T, Ctx, C> = (
+  playerId: string,
+  state: T,
+  ctx: Ctx,
+  config: C
+) => void;
 
 /**
  * Called when a player joins the game.

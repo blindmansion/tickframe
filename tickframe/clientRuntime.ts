@@ -71,6 +71,9 @@ export interface ClientRuntimeOptions<
 // Default buffer size for outgoing messages (can grow if needed)
 const SEND_BUFFER_SIZE = 2048;
 
+// Size of the tick header in messages (uint32)
+const TICK_HEADER_SIZE = 4;
+
 /**
  * The ClientRuntime orchestrates the game loop, interpolation, and rendering.
  */
@@ -127,7 +130,35 @@ export class ClientRuntime<
 
     // Create input buffer for local player
     this.inputBuffers.set(this.playerId, new InputBuffer());
+
+    // Listen for incoming state messages
+    this.transport.on("message", this.handleMessage.bind(this));
   }
+
+  /**
+   * Handle incoming state message from server.
+   * Message format: [tick: uint32][state: encoded]
+   */
+  private handleMessage(data: Uint8Array): void {
+    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+
+    // Read tick from header
+    const serverTick = view.getUint32(0, true);
+
+    // Decode state starting after tick header
+    const { value: state } = this.schema.decode(view, data, TICK_HEADER_SIZE);
+
+    // Validate the state
+    this.schema.assertValid(state);
+
+    // Store the authoritative state for reconciliation
+    this.stateBuffer.save(serverTick, state);
+
+    // Track the last received server tick
+    this._lastServerTick = serverTick;
+  }
+
+  private _lastServerTick: number | undefined;
 
   /**
    * The current tick number.
@@ -155,6 +186,14 @@ export class ClientRuntime<
    */
   getConfig(): Infer<C> {
     return this.config;
+  }
+
+  /**
+   * Get the last tick number received from the server.
+   * Returns undefined if no state has been received yet.
+   */
+  get lastServerTick(): number | undefined {
+    return this._lastServerTick;
   }
 
   /**
@@ -196,12 +235,13 @@ export class ClientRuntime<
       this.currState,
       alpha
     );
-    this.renderFn(renderState, this.renderContext, this.config);
+    this.renderFn(this.playerId, renderState, this.renderContext, this.config);
   }
 
   /**
    * Validate and send player input to the server.
    * Also stores the input in the local player's buffer for rollback.
+   * Message format: [tick: uint32][input: encoded]
    * @param input - The input to send (must match inputSchema).
    * @throws {ValidationError} If the input is invalid according to the schema.
    */
@@ -215,22 +255,28 @@ export class ClientRuntime<
       localBuffer.set(this.currentTick, input);
     }
 
-    // Ensure send buffer is large enough
+    // Ensure send buffer is large enough (tick header + input)
     const inputSize = this.inputSchema.calcSize(input);
-    if (inputSize > this.sendBuffer.length) {
-      this.growSendBuffer(inputSize);
+    const totalSize = TICK_HEADER_SIZE + inputSize;
+    if (totalSize > this.sendBuffer.length) {
+      this.growSendBuffer(totalSize);
     }
 
-    // Encode input
+    // Write tick header
+    this.sendView.setUint32(0, this.currentTick, true);
+
+    // Encode input after tick header
     const bytesWritten = this.inputSchema.encode(
       input,
       this.sendView,
       this.sendBuffer,
-      0
+      TICK_HEADER_SIZE
     );
 
-    // Send only the portion we wrote to
-    this.transport.send(this.sendBuffer.subarray(0, bytesWritten));
+    // Send tick header + input
+    this.transport.send(
+      this.sendBuffer.subarray(0, TICK_HEADER_SIZE + bytesWritten)
+    );
   }
 
   /**

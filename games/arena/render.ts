@@ -7,6 +7,7 @@ import type { Config } from "./config";
 import type { GameState } from "./schema";
 
 export function render(
+  playerId: string,
   state: GameState,
   ctx: CanvasRenderingContext2D,
   config: Config
@@ -16,11 +17,11 @@ export function render(
   ctx.fillRect(0, 0, config.arenaWidth, config.arenaHeight);
 
   // Draw players
-  for (const [_id, player] of state.players) {
+  for (const [id, player] of state.players) {
     if (!player.alive) continue;
 
-    // Player body
-    ctx.fillStyle = "#4ecca3";
+    // Player body - highlight local player
+    ctx.fillStyle = id === playerId ? "#f9ed69" : "#4ecca3";
     ctx.beginPath();
     ctx.arc(player.x, player.y, 15, 0, Math.PI * 2);
     ctx.fill();

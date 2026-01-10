@@ -10,6 +10,9 @@ import type { OnJoinFn, OnLeaveFn, PlayerInput, TickFn } from "./types";
 // Default buffer size for outgoing messages (can grow if needed)
 const SEND_BUFFER_SIZE = 4096;
 
+// Size of the tick header in messages (uint32)
+const TICK_HEADER_SIZE = 4;
+
 /**
  * ServerRuntime configuration options.
  */
@@ -117,21 +120,29 @@ export class ServerRuntime<
 
   /**
    * Handle incoming message from transport.
+   * Message format: [tick: uint32][input: encoded]
    * The playerId is provided by the transport (connection-based).
    */
   private handleMessage(playerId: string, data: Uint8Array): void {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
 
-    // Decode input
-    const { value: input } = this.inputSchema.decode(view, data, 0);
+    // Read tick from header
+    const inputTick = view.getUint32(0, true);
+
+    // Decode input starting after tick header
+    const { value: input } = this.inputSchema.decode(
+      view,
+      data,
+      TICK_HEADER_SIZE
+    );
 
     // Validate the input
     this.inputSchema.assertValid(input);
 
-    // Store in player's input buffer
+    // Store in player's input buffer at the tick specified by the client
     const buffer = this.inputBuffers.get(playerId);
     if (buffer) {
-      buffer.set(this.currentTick, input);
+      buffer.set(inputTick, input);
     }
   }
 
@@ -245,24 +256,31 @@ export class ServerRuntime<
 
   /**
    * Encode and broadcast the current state to all connected players.
+   * Message format: [tick: uint32][state: encoded]
    */
   private broadcastState(): void {
-    // Ensure send buffer is large enough
+    // Ensure send buffer is large enough (tick header + state)
     const stateSize = this.schema.calcSize(this.state);
-    if (stateSize > this.sendBuffer.length) {
-      this.growSendBuffer(stateSize);
+    const totalSize = TICK_HEADER_SIZE + stateSize;
+    if (totalSize > this.sendBuffer.length) {
+      this.growSendBuffer(totalSize);
     }
 
-    // Encode state
+    // Write tick header
+    this.sendView.setUint32(0, this.currentTick, true);
+
+    // Encode state after tick header
     const bytesWritten = this.schema.encode(
       this.state,
       this.sendView,
       this.sendBuffer,
-      0
+      TICK_HEADER_SIZE
     );
 
-    // Broadcast to all players
-    this.transport.broadcast(this.sendBuffer.subarray(0, bytesWritten));
+    // Broadcast tick header + state to all players
+    this.transport.broadcast(
+      this.sendBuffer.subarray(0, TICK_HEADER_SIZE + bytesWritten)
+    );
   }
 
   /**
