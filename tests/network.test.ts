@@ -1,12 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { ManualClock, number, schema, boolean } from "tickframe";
+import { ManualClock, number, schema } from "tickframe";
 import {
-  createNetworkTestHarness,
+  createNetworkHarness,
   INSTANT,
-  LAN,
   WIFI,
-  MOBILE,
-  BAD_MOBILE,
   SeededRandom,
   NetworkSimulator,
   runTicks,
@@ -14,7 +11,6 @@ import {
   withPartition,
   withLatencySpike,
   waitForReady,
-  measureRTT,
 } from "tickframe/testing";
 
 // =============================================================================
@@ -291,11 +287,11 @@ describe("NetworkSimulator", () => {
 // Network Test Harness Tests
 // =============================================================================
 
-describe("createNetworkTestHarness", () => {
+describe("createNetworkHarness", () => {
   describe("basic connectivity", () => {
     it("creates harness with clock", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -307,7 +303,7 @@ describe("createNetworkTestHarness", () => {
 
     it("client receives state after network delay", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -331,7 +327,7 @@ describe("createNetworkTestHarness", () => {
 
     it("instant delivery works with INSTANT conditions", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -348,7 +344,7 @@ describe("createNetworkTestHarness", () => {
   describe("input delivery", () => {
     it("input reaches server after latency", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -375,7 +371,7 @@ describe("createNetworkTestHarness", () => {
   describe("per-player conditions", () => {
     it("allows different conditions per player", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -405,7 +401,7 @@ describe("createNetworkTestHarness", () => {
   describe("network statistics", () => {
     it("tracks messages across all simulators", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -430,7 +426,7 @@ describe("scenario helpers", () => {
   describe("runTicks", () => {
     it("runs multiple server ticks", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -447,7 +443,7 @@ describe("scenario helpers", () => {
   describe("connectAndSync", () => {
     it("returns ready client", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -462,7 +458,7 @@ describe("scenario helpers", () => {
   describe("withPartition", () => {
     it("drops all packets during partition", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -489,7 +485,7 @@ describe("scenario helpers", () => {
   describe("withLatencySpike", () => {
     it("increases latency during spike", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -511,7 +507,7 @@ describe("scenario helpers", () => {
   describe("waitForReady", () => {
     it("waits until client is ready", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -530,7 +526,7 @@ describe("scenario helpers", () => {
 
     it("throws on timeout", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -547,7 +543,7 @@ describe("scenario helpers", () => {
   describe("measureRTT", () => {
     it("measures round-trip time", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -586,7 +582,7 @@ describe("sync behavior under network conditions", () => {
   describe("latency", () => {
     it("client receives state updates with expected delay", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -611,7 +607,7 @@ describe("sync behavior under network conditions", () => {
   describe("packet loss recovery", () => {
     it("client continues functioning after dropped packets", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -639,7 +635,7 @@ describe("sync behavior under network conditions", () => {
   describe("multiple clients", () => {
     it("clients with different latencies receive at different times", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,
@@ -673,7 +669,7 @@ describe("sync behavior under network conditions", () => {
   describe("bidirectional latency", () => {
     it("input and state both experience latency", () => {
       const clock = new ManualClock();
-      const harness = createNetworkTestHarness({
+      const harness = createNetworkHarness({
         game: testGame,
         config: {},
         clock,

@@ -17,6 +17,55 @@ import { ManualClock } from "../clock";
 import { NetworkSimulator, INSTANT, type NetworkConditions } from "./network";
 
 // =============================================================================
+// Test Harness Selection Guide
+// =============================================================================
+//
+// This module provides two test harness factories for different testing needs:
+//
+// ## createTestHarness (Instant Delivery)
+//
+// Use when testing:
+// - Game logic (tick function correctness)
+// - Message encoding/decoding roundtrips
+// - Player join/leave lifecycle
+// - Any test where network timing doesn't matter
+//
+// Characteristics:
+// - Messages delivered immediately when sent
+// - No clock management required
+// - Fastest execution, simplest setup
+//
+// Example:
+//   const harness = createTestHarness(game, config);
+//   harness.connect("alice");
+//   harness.server.doTick(); // Alice immediately receives state
+//
+// ## createNetworkHarness (Simulated Network)
+//
+// Use when testing:
+// - Latency compensation
+// - Prediction and reconciliation
+// - Packet loss recovery
+// - RTT-dependent behavior (TickSynchronizer)
+// - Any test where network timing matters
+//
+// Characteristics:
+// - Messages delayed based on NetworkConditions
+// - Requires ManualClock for time control
+// - Supports per-player network configuration
+// - Use advanceTime() or drainNetwork() to deliver messages
+//
+// Example:
+//   const clock = new ManualClock();
+//   const harness = createNetworkHarness({ game, config, clock, defaultConditions: WIFI });
+//   harness.connect("alice");
+//   harness.server.doTick();        // State queued but not delivered
+//   harness.advanceTime(50);        // Deliver after latency
+//   // or: harness.drainNetwork();  // Deliver all pending messages
+//
+// =============================================================================
+
+// =============================================================================
 // Mock Render Context
 // =============================================================================
 
@@ -142,6 +191,48 @@ class MockServerTransport implements ServerTransport {
 }
 
 // =============================================================================
+// Shared Harness Utilities
+// =============================================================================
+
+/**
+ * Creates a TestClient with render context and clearRenders helper.
+ * Used by both createTestHarness and createNetworkHarness to avoid duplication.
+ */
+function createTestClient<
+  S extends FieldType<unknown>,
+  I extends FieldType<unknown>,
+  C,
+  RenderResult
+>(
+  clientDef: ReturnType<typeof toClientDefinition<S, I, C, TestRenderContext<RenderResult>>>,
+  playerId: string,
+  clientTransport: ClientTransport,
+  config: C,
+  options: RuntimeOptions
+): { runtime: ClientRuntime<S, I, C, TestRenderContext<RenderResult>>; renders: Record<string, RenderResult>; clearRenders: () => void } {
+  const { context: renderContext, renders } = createTestRenderContext<RenderResult>();
+
+  const runtime = createClientRuntime(
+    clientDef,
+    playerId,
+    clientTransport,
+    renderContext,
+    config,
+    options
+  );
+
+  return {
+    runtime,
+    renders,
+    clearRenders(): void {
+      for (const key of Object.keys(renders)) {
+        delete renders[key];
+      }
+    },
+  };
+}
+
+// =============================================================================
 // Test Harness
 // =============================================================================
 
@@ -210,10 +301,14 @@ export interface TestHarness<
 }
 
 /**
- * Create a test harness from a GameDefinition.
+ * Create a test harness with instant message delivery.
  *
- * The harness starts with only the server running. Use `connect()` to add
- * clients dynamically during tests, simulating realistic connection flow.
+ * Use this harness for testing game logic, message encoding/decoding,
+ * and player lifecycle — any test where network timing doesn't matter.
+ * Messages are delivered immediately when sent, with no clock management required.
+ *
+ * For tests requiring network latency simulation, use {@link createNetworkHarness}.
+ * See the module-level documentation for a detailed comparison.
  *
  * @example
  * ```ts
@@ -288,29 +383,8 @@ export function createTestHarness<
       // Notify server of join (buffered until next tick)
       server.playerJoined(playerId);
 
-      // Create render context for this client
-      const { context: renderContext, renders } =
-        createTestRenderContext<RenderResult>();
-
-      // Create client runtime (uninitialized until first STATE)
-      const runtime = createClientRuntime(
-        clientDef,
-        playerId,
-        clientTransport,
-        renderContext,
-        config,
-        options
-      );
-
-      const testClient: TestClient<S, I, C, RenderResult> = {
-        runtime,
-        renders,
-        clearRenders(): void {
-          for (const key of Object.keys(renders)) {
-            delete renders[key];
-          }
-        },
-      };
+      // Create client using shared helper
+      const testClient = createTestClient(clientDef, playerId, clientTransport, config, options);
 
       clients[playerId] = testClient;
       return testClient;
@@ -583,6 +657,14 @@ export interface NetworkTestHarness<
 /**
  * Create a test harness with network simulation.
  *
+ * Use this harness for testing latency compensation, prediction/reconciliation,
+ * packet loss recovery, and RTT-dependent behavior — any test where network
+ * timing matters.
+ *
+ * For tests where network timing doesn't matter, use {@link createTestHarness}
+ * for simpler setup and faster execution. See the module-level documentation
+ * for a detailed comparison.
+ *
  * Unlike the basic test harness, this one:
  * - Requires a ManualClock for time control
  * - Routes all messages through NetworkSimulators
@@ -592,7 +674,7 @@ export interface NetworkTestHarness<
  * @example
  * ```ts
  * const clock = new ManualClock();
- * const harness = createNetworkTestHarness({
+ * const harness = createNetworkHarness({
  *   game: myGame,
  *   config: {},
  *   clock,
@@ -606,7 +688,7 @@ export interface NetworkTestHarness<
  * expect(alice.runtime.isReady).toBe(true);
  * ```
  */
-export function createNetworkTestHarness<
+export function createNetworkHarness<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
   C,
@@ -718,31 +800,14 @@ export function createNetworkTestHarness<
       // Notify server of join
       server.playerJoined(playerId);
 
-      // Create render context
-      const { context: renderContext, renders } =
-        createTestRenderContext<RenderResult>();
+      // Create base client using shared helper
+      const baseClient = createTestClient(clientDef, playerId, clientTransport, config, options);
 
-      // Create client runtime
-      const runtime = createClientRuntime(
-        clientDef,
-        playerId,
-        clientTransport,
-        renderContext,
-        config,
-        options
-      );
-
+      // Extend with network-specific functionality
       const testClient: NetworkTestClient<S, I, C, RenderResult> = {
-        runtime,
-        renders,
+        ...baseClient,
         toServerSimulator,
         fromServerSimulator,
-
-        clearRenders(): void {
-          for (const key of Object.keys(renders)) {
-            delete renders[key];
-          }
-        },
 
         setToServerConditions(conditions: NetworkConditions): void {
           toServerSimulator.setConditions(conditions);
