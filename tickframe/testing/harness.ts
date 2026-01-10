@@ -4,7 +4,11 @@ import { toClientDefinition, toServerDefinition } from "../buildRuntimes";
 import type { ClientRuntime } from "../clientRuntime";
 import type { ServerRuntime } from "../serverRuntime";
 import type { ClientTransport, ServerTransport } from "../transport";
-import type { GameDefinition } from "../types";
+import {
+  DEFAULT_RUNTIME_OPTIONS,
+  type GameDefinition,
+  type RuntimeOptions,
+} from "../types";
 
 // =============================================================================
 // Mock Render Context
@@ -183,6 +187,7 @@ export interface TestHarness<
  * @param game - The complete game definition (must use TestRenderContext<T>)
  * @param playerIds - Array of player IDs to create clients for
  * @param config - The game configuration passed to createInitialState
+ * @param options - Optional runtime options (defaults to DEFAULT_RUNTIME_OPTIONS)
  * @returns Test harness with server and client runtimes
  */
 export function createTestHarness<
@@ -193,14 +198,20 @@ export function createTestHarness<
 >(
   game: GameDefinition<S, I, C, TestRenderContext<RenderResult>>,
   playerIds: string[],
-  config: Infer<C>
+  config: Infer<C>,
+  options: RuntimeOptions = DEFAULT_RUNTIME_OPTIONS
 ): TestHarness<S, I, C, RenderResult> {
   // Create server transport
   const serverTransport = new MockServerTransport();
 
   // Create server runtime
   const serverDef = toServerDefinition(game);
-  const server = createServerRuntime(serverDef, serverTransport, config);
+  const server = createServerRuntime(
+    serverDef,
+    serverTransport,
+    config,
+    options
+  );
 
   // Create client runtimes
   const clients: Record<string, TestClient<S, I, C, RenderResult>> = {};
@@ -228,7 +239,8 @@ export function createTestHarness<
       playerId,
       clientTransport,
       renderContext,
-      config
+      config,
+      options
     );
 
     clients[playerId] = {

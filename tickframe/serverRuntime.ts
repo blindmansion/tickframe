@@ -11,7 +11,13 @@ import {
 } from "./messages";
 import type { FieldType, Infer } from "./schema";
 import type { ServerTransport } from "./transport";
-import type { OnJoinFn, OnLeaveFn, PlayerInput, TickFn } from "./types";
+import type {
+  OnJoinFn,
+  OnLeaveFn,
+  PlayerInput,
+  RuntimeOptions,
+  TickFn,
+} from "./types";
 
 // =============================================================================
 // Server Runtime
@@ -69,6 +75,11 @@ export interface ServerRuntimeOptions<
    * The transport for network communication.
    */
   transport: ServerTransport;
+
+  /**
+   * Framework-defined runtime options.
+   */
+  options: RuntimeOptions;
 }
 
 /**
@@ -83,6 +94,7 @@ export class ServerRuntime<
   private readonly inputSchema: I;
   private readonly configSchema: C;
   private readonly config: Infer<C>;
+  private readonly options: RuntimeOptions;
   private readonly tickFn: TickFn<Infer<S>, Infer<I>, Infer<C>>;
   private readonly onJoinFn: OnJoinFn<Infer<S>, Infer<C>>;
   private readonly onLeaveFn: OnLeaveFn<Infer<S>, Infer<C>>;
@@ -101,17 +113,18 @@ export class ServerRuntime<
   // Per-player input buffers (indexed by tick)
   private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
 
-  constructor(options: ServerRuntimeOptions<S, I, C>) {
-    this.schema = options.schema;
-    this.inputSchema = options.inputSchema;
-    this.configSchema = options.configSchema;
-    this.config = options.config;
-    this.schema.assertValid(options.initialState);
-    this.state = options.initialState;
-    this.tickFn = options.tick;
-    this.onJoinFn = options.onJoin;
-    this.onLeaveFn = options.onLeave;
-    this.transport = options.transport;
+  constructor(opts: ServerRuntimeOptions<S, I, C>) {
+    this.schema = opts.schema;
+    this.inputSchema = opts.inputSchema;
+    this.configSchema = opts.configSchema;
+    this.config = opts.config;
+    this.options = opts.options;
+    this.schema.assertValid(opts.initialState);
+    this.state = opts.initialState;
+    this.tickFn = opts.tick;
+    this.onJoinFn = opts.onJoin;
+    this.onLeaveFn = opts.onLeave;
+    this.transport = opts.transport;
 
     // Pre-allocate send buffer
     this.sendBuffer = new SendBuffer();
@@ -254,6 +267,13 @@ export class ServerRuntime<
    */
   getConfig(): Infer<C> {
     return this.config;
+  }
+
+  /**
+   * Get the runtime options.
+   */
+  getOptions(): RuntimeOptions {
+    return this.options;
   }
 
   /**

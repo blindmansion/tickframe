@@ -5,6 +5,7 @@ import type { ClientTransport, ServerTransport } from "./transport";
 import type {
   ClientDefinition,
   GameDefinition,
+  RuntimeOptions,
   ServerDefinition,
 } from "./types";
 
@@ -58,7 +59,7 @@ export function toClientDefinition<
 // =============================================================================
 
 /**
- * Create a ServerRuntime from a ServerDefinition, transport, and config.
+ * Create a ServerRuntime from a ServerDefinition, transport, config, and options.
  */
 export function createServerRuntime<
   S extends FieldType<unknown>,
@@ -67,7 +68,8 @@ export function createServerRuntime<
 >(
   definition: ServerDefinition<S, I, C>,
   transport: ServerTransport,
-  config: Infer<C>
+  config: Infer<C>,
+  options: RuntimeOptions
 ): ServerRuntime<S, I, C> {
   // Validate config against schema
   definition.configSchema.assertValid(config);
@@ -83,11 +85,12 @@ export function createServerRuntime<
     onJoin: definition.onJoin,
     onLeave: definition.onLeave,
     transport,
+    options,
   });
 }
 
 /**
- * Create a ClientRuntime from a ClientDefinition plus client-specific options.
+ * Create a ClientRuntime from a ClientDefinition plus client-specific parameters.
  */
 export function createClientRuntime<
   S extends FieldType<unknown>,
@@ -99,7 +102,8 @@ export function createClientRuntime<
   playerId: string,
   transport: ClientTransport,
   renderContext: RenderContext,
-  config: Infer<C>
+  config: Infer<C>,
+  options: RuntimeOptions
 ): ClientRuntime<S, I, C, RenderContext> {
   // Validate config against schema
   definition.configSchema.assertValid(config);
@@ -116,5 +120,6 @@ export function createClientRuntime<
     playerId,
     transport,
     renderContext,
+    options,
   });
 }

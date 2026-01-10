@@ -1,6 +1,30 @@
 import type { FieldType, Infer } from "./schema";
 
 // =============================================================================
+// Runtime Options (Framework-defined)
+// =============================================================================
+
+/**
+ * Framework-defined options shared by both server and client runtimes.
+ * These are configuration values for the framework itself, not game-specific config.
+ */
+export interface RuntimeOptions {
+  /**
+   * The tick rate in Hz (ticks per second).
+   * Both client and server should use the same value for determinism.
+   * @default 20
+   */
+  tickRate: number;
+}
+
+/**
+ * Default runtime options.
+ */
+export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = {
+  tickRate: 20,
+};
+
+// =============================================================================
 // Callback Types
 // =============================================================================
 

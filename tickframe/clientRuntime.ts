@@ -13,7 +13,7 @@ import {
 } from "./messages";
 import type { FieldType, Infer } from "./schema";
 import type { ClientTransport } from "./transport";
-import type { PlayerInput, RenderFn, TickFn } from "./types";
+import type { PlayerInput, RenderFn, RuntimeOptions, TickFn } from "./types";
 
 // =============================================================================
 // Client Runtime
@@ -77,6 +77,11 @@ export interface ClientRuntimeOptions<
    * The transport for network communication.
    */
   transport: ClientTransport;
+
+  /**
+   * Framework-defined runtime options.
+   */
+  options: RuntimeOptions;
 }
 
 /**
@@ -92,6 +97,7 @@ export class ClientRuntime<
   private readonly inputSchema: I;
   private readonly configSchema: C;
   private readonly config: Infer<C>;
+  private readonly options: RuntimeOptions;
   readonly playerId: string;
   private readonly tickFn: TickFn<Infer<S>, Infer<I>, Infer<C>>;
   private readonly renderFn: RenderFn<Infer<S>, RenderContext, Infer<C>>;
@@ -111,19 +117,20 @@ export class ClientRuntime<
   // Per-player input buffers (indexed by tick)
   private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
 
-  constructor(options: ClientRuntimeOptions<S, I, C, RenderContext>) {
-    this.schema = options.schema;
-    this.inputSchema = options.inputSchema;
-    this.configSchema = options.configSchema;
-    this.config = options.config;
-    this.playerId = options.playerId;
-    this.schema.assertValid(options.initialState);
-    this.prevState = structuredClone(options.initialState);
-    this.currState = structuredClone(options.initialState);
-    this.tickFn = options.tick;
-    this.renderFn = options.render;
-    this.renderContext = options.renderContext;
-    this.transport = options.transport;
+  constructor(opts: ClientRuntimeOptions<S, I, C, RenderContext>) {
+    this.schema = opts.schema;
+    this.inputSchema = opts.inputSchema;
+    this.configSchema = opts.configSchema;
+    this.config = opts.config;
+    this.options = opts.options;
+    this.playerId = opts.playerId;
+    this.schema.assertValid(opts.initialState);
+    this.prevState = structuredClone(opts.initialState);
+    this.currState = structuredClone(opts.initialState);
+    this.tickFn = opts.tick;
+    this.renderFn = opts.render;
+    this.renderContext = opts.renderContext;
+    this.transport = opts.transport;
 
     // Pre-allocate send buffer
     this.sendBuffer = new SendBuffer(2048);
@@ -225,6 +232,13 @@ export class ClientRuntime<
   }
 
   /**
+   * Get the runtime options.
+   */
+  getOptions(): RuntimeOptions {
+    return this.options;
+  }
+
+  /**
    * Get the last tick number received from the server.
    * Returns undefined if no state has been received yet.
    */
@@ -303,7 +317,11 @@ export class ClientRuntime<
     const totalSize = GAME_MESSAGE_HEADER_SIZE + inputSize;
     this.sendBuffer.ensureCapacity(totalSize);
 
-    writeGameHeader(this.sendBuffer.dataView, MessageType.INPUT, this.currentTick);
+    writeGameHeader(
+      this.sendBuffer.dataView,
+      MessageType.INPUT,
+      this.currentTick
+    );
 
     const bytesWritten = this.inputSchema.encode(
       input,

@@ -40,10 +40,11 @@ export type {
   OnLeaveFn,
   PlayerInput,
   RenderFn,
+  RuntimeOptions,
   ServerDefinition,
   TickFn,
 } from "./types";
-export { defineGame } from "./types";
+export { DEFAULT_RUNTIME_OPTIONS, defineGame } from "./types";
 
 // Runtime
 export { ServerRuntime } from "./serverRuntime";
