@@ -1,4 +1,4 @@
-import type { FieldType, Infer } from "./schema";
+import type { FieldType, Infer } from "../schema";
 
 // =============================================================================
 // Runtime Options (Framework-defined)

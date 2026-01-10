@@ -20,29 +20,29 @@ export type {
 } from "./schema";
 
 // Interpolation
-export { interpolate, lerp, lerpAngle, snap } from "./interpolation";
+export { interpolate, lerp, lerpAngle, snap } from "./simulation";
 
 // Comparison
-export { stateEquals } from "./comparison";
+export { stateEquals } from "./simulation";
 
 // Resimulation
-export { gatherInputs, resimulate } from "./resimulation";
-export type { ResimulateOptions, ResimulateResult } from "./resimulation";
+export { gatherInputs, resimulate } from "./simulation";
+export type { ResimulateOptions, ResimulateResult } from "./simulation";
 
 // Clock
 export { DEFAULT_CLOCK, ManualClock } from "./clock";
 export type { Clock } from "./clock";
 
 // Tick Synchronization
-export { TickSynchronizer } from "./sync";
-export type { TickRunResult, TickSynchronizerOptions } from "./sync";
+export { TickSynchronizer } from "./network";
+export type { TickRunResult, TickSynchronizerOptions } from "./network";
 
 // Messages
-export { MessageType } from "./messages";
-export type { MessageTypeValue } from "./messages";
+export { MessageType } from "./network";
+export type { MessageTypeValue } from "./network";
 
 // Transport
-export type { ClientTransport, ServerTransport } from "./transport";
+export type { ClientTransport, ServerTransport } from "./network";
 
 // Types and Definitions
 export type {
@@ -55,15 +55,15 @@ export type {
   RuntimeOptions,
   ServerDefinition,
   TickFn,
-} from "./types";
-export { DEFAULT_RUNTIME_OPTIONS, defineGame } from "./types";
+} from "./runtime";
+export { DEFAULT_RUNTIME_OPTIONS, defineGame } from "./runtime";
 
 // Runtime
-export { ServerRuntime } from "./serverRuntime";
-export type { ServerRuntimeOptions } from "./serverRuntime";
+export { ServerRuntime } from "./runtime";
+export type { ServerRuntimeOptions } from "./runtime";
 
-export { ClientRuntime } from "./clientRuntime";
-export type { ClientRuntimeOptions } from "./clientRuntime";
+export { ClientRuntime } from "./runtime";
+export type { ClientRuntimeOptions } from "./runtime";
 
 // Runtime Builders
 export {
@@ -71,7 +71,7 @@ export {
   createServerRuntime,
   toClientDefinition,
   toServerDefinition,
-} from "./buildRuntimes";
+} from "./runtime";
 
 // Buffers
 export { InputBuffer, StateBuffer } from "./buffers";

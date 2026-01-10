@@ -1,5 +1,5 @@
-import { InputBuffer, StateBuffer } from "./buffers";
-import { interpolate } from "./interpolation";
+import { InputBuffer, StateBuffer } from "../buffers";
+import { interpolate } from "../simulation/interpolation";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -10,9 +10,9 @@ import {
   writePingPong,
   readGameHeader,
   readPingPongTimestamp,
-} from "./messages";
-import type { FieldType, Infer } from "./schema";
-import type { ClientTransport } from "./transport";
+} from "../network/messages";
+import type { FieldType, Infer } from "../schema";
+import type { ClientTransport } from "../network/transport";
 import type { PlayerInput, RenderFn, RuntimeOptions, TickFn } from "./types";
 
 // =============================================================================

@@ -1,6 +1,6 @@
-import type { InputBuffer } from "./buffers";
-import type { FieldType } from "./schema";
-import type { PlayerInput, TickFn } from "./types";
+import type { InputBuffer } from "../buffers";
+import type { FieldType } from "../schema";
+import type { PlayerInput, TickFn } from "../runtime/types";
 
 // =============================================================================
 // Input Gathering

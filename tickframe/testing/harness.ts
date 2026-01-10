@@ -1,14 +1,18 @@
 import type { FieldType, Infer } from "../schema";
-import { createClientRuntime, createServerRuntime } from "../buildRuntimes";
-import { toClientDefinition, toServerDefinition } from "../buildRuntimes";
-import type { ClientRuntime } from "../clientRuntime";
-import type { ServerRuntime } from "../serverRuntime";
-import type { ClientTransport, ServerTransport } from "../transport";
+import {
+  createClientRuntime,
+  createServerRuntime,
+  toClientDefinition,
+  toServerDefinition,
+} from "../runtime/factory";
+import type { ClientRuntime } from "../runtime/client";
+import type { ServerRuntime } from "../runtime/server";
+import type { ClientTransport, ServerTransport } from "../network/transport";
 import {
   DEFAULT_RUNTIME_OPTIONS,
   type GameDefinition,
   type RuntimeOptions,
-} from "../types";
+} from "../runtime/types";
 
 // =============================================================================
 // Mock Render Context

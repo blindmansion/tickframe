@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { DEFAULT_CLOCK, ManualClock } from "../tickframe/clock";
-import { TickSynchronizer } from "../tickframe/sync";
+import { TickSynchronizer } from "../tickframe/network";
 
 // =============================================================================
 // ManualClock Tests

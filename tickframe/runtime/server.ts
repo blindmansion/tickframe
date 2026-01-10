@@ -1,4 +1,4 @@
-import { InputBuffer } from "./buffers";
+import { InputBuffer } from "../buffers";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -8,9 +8,9 @@ import {
   writeGameHeader,
   writePingPong,
   readPingPongTimestamp,
-} from "./messages";
-import type { FieldType, Infer } from "./schema";
-import type { ServerTransport } from "./transport";
+} from "../network/messages";
+import type { FieldType, Infer } from "../schema";
+import type { ServerTransport } from "../network/transport";
 import type {
   OnJoinFn,
   OnLeaveFn,

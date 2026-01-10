@@ -1,7 +1,7 @@
-import type { FieldType, Infer } from "./schema";
-import { ClientRuntime } from "./clientRuntime";
-import { ServerRuntime } from "./serverRuntime";
-import type { ClientTransport, ServerTransport } from "./transport";
+import type { FieldType, Infer } from "../schema";
+import { ClientRuntime } from "./client";
+import { ServerRuntime } from "./server";
+import type { ClientTransport, ServerTransport } from "../network/transport";
 import type {
   ClientDefinition,
   GameDefinition,

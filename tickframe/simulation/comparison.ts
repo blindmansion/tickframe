@@ -1,4 +1,4 @@
-import type { FieldType } from "./schema";
+import type { FieldType } from "../schema";
 
 // =============================================================================
 // State Equality Comparison
