@@ -4,6 +4,10 @@ import {
   MESSAGE_TYPE_SIZE,
   GAME_MESSAGE_HEADER_SIZE,
   PING_PONG_SIZE,
+  SendBuffer,
+  writeGameHeader,
+  writePingPong,
+  readPingPongTimestamp,
 } from "./messages";
 import type { FieldType, Infer } from "./schema";
 import type { ServerTransport } from "./transport";
@@ -12,9 +16,6 @@ import type { OnJoinFn, OnLeaveFn, PlayerInput, TickFn } from "./types";
 // =============================================================================
 // Server Runtime
 // =============================================================================
-
-// Default buffer size for outgoing messages (can grow if needed)
-const SEND_BUFFER_SIZE = 4096;
 
 /**
  * ServerRuntime configuration options.
@@ -88,8 +89,7 @@ export class ServerRuntime<
   private readonly transport: ServerTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
-  private sendBuffer: Uint8Array;
-  private sendView: DataView;
+  private readonly sendBuffer: SendBuffer;
 
   private currentTick = 0;
   private state: Infer<S>;
@@ -114,8 +114,7 @@ export class ServerRuntime<
     this.transport = options.transport;
 
     // Pre-allocate send buffer
-    this.sendBuffer = new Uint8Array(SEND_BUFFER_SIZE);
-    this.sendView = new DataView(this.sendBuffer.buffer);
+    this.sendBuffer = new SendBuffer();
 
     // Listen for incoming input messages
     this.transport.on("message", this.handleMessage.bind(this));
@@ -179,11 +178,8 @@ export class ServerRuntime<
    * Format: [type: uint8][timestamp: float64]
    */
   private handlePingMessage(playerId: string, view: DataView): void {
-    // Read timestamp from ping
-    const timestamp = view.getFloat64(MESSAGE_TYPE_SIZE, true);
-
-    // Send pong with same timestamp
-    this.sendPong(playerId, timestamp);
+    // Read timestamp from ping and send pong with same timestamp
+    this.sendPong(playerId, readPingPongTimestamp(view));
   }
 
   /**
@@ -191,22 +187,9 @@ export class ServerRuntime<
    * Format: [type: uint8][timestamp: float64]
    */
   private sendPong(playerId: string, timestamp: number): void {
-    // Ensure send buffer is large enough
-    if (PING_PONG_SIZE > this.sendBuffer.length) {
-      this.growSendBuffer(PING_PONG_SIZE);
-    }
-
-    // Write message type
-    this.sendView.setUint8(0, MessageType.PONG);
-
-    // Write timestamp (echo it back)
-    this.sendView.setFloat64(MESSAGE_TYPE_SIZE, timestamp, true);
-
-    // Send to the player
-    this.transport.sendTo(
-      playerId,
-      this.sendBuffer.subarray(0, PING_PONG_SIZE)
-    );
+    this.sendBuffer.ensureCapacity(PING_PONG_SIZE);
+    writePingPong(this.sendBuffer.dataView, MessageType.PONG, timestamp);
+    this.transport.sendTo(playerId, this.sendBuffer.slice(0, PING_PONG_SIZE));
   }
 
   /**
@@ -322,39 +305,25 @@ export class ServerRuntime<
    * Message format: [type: uint8][tick: uint32][state: encoded]
    */
   private broadcastState(): void {
-    // Ensure send buffer is large enough (header + state)
     const stateSize = this.schema.calcSize(this.state);
     const totalSize = GAME_MESSAGE_HEADER_SIZE + stateSize;
-    if (totalSize > this.sendBuffer.length) {
-      this.growSendBuffer(totalSize);
-    }
+    this.sendBuffer.ensureCapacity(totalSize);
 
-    // Write message type
-    this.sendView.setUint8(0, MessageType.STATE);
+    writeGameHeader(
+      this.sendBuffer.dataView,
+      MessageType.STATE,
+      this.currentTick
+    );
 
-    // Write tick (after type byte)
-    this.sendView.setUint32(MESSAGE_TYPE_SIZE, this.currentTick, true);
-
-    // Encode state after header
     const bytesWritten = this.schema.encode(
       this.state,
-      this.sendView,
-      this.sendBuffer,
+      this.sendBuffer.dataView,
+      this.sendBuffer.bytes,
       GAME_MESSAGE_HEADER_SIZE
     );
 
-    // Broadcast complete message to all players
     this.transport.broadcast(
-      this.sendBuffer.subarray(0, GAME_MESSAGE_HEADER_SIZE + bytesWritten)
+      this.sendBuffer.slice(0, GAME_MESSAGE_HEADER_SIZE + bytesWritten)
     );
-  }
-
-  /**
-   * Grow the send buffer.
-   */
-  private growSendBuffer(minSize: number): void {
-    const newSize = Math.max(minSize, this.sendBuffer.length * 2);
-    this.sendBuffer = new Uint8Array(newSize);
-    this.sendView = new DataView(this.sendBuffer.buffer);
   }
 }
