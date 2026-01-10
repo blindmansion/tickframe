@@ -29,6 +29,14 @@ export { stateEquals } from "./comparison";
 export { gatherInputs, resimulate } from "./resimulation";
 export type { ResimulateOptions, ResimulateResult } from "./resimulation";
 
+// Clock
+export { DEFAULT_CLOCK, ManualClock } from "./clock";
+export type { Clock } from "./clock";
+
+// Tick Synchronization
+export { TickSynchronizer } from "./sync";
+export type { TickRunResult, TickSynchronizerOptions } from "./sync";
+
 // Messages
 export { MessageType } from "./messages";
 export type { MessageTypeValue } from "./messages";
