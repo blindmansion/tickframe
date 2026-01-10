@@ -1,5 +1,11 @@
 import { InputBuffer, StateBuffer } from "./buffers";
 import { interpolate } from "./interpolation";
+import {
+  MessageType,
+  MESSAGE_TYPE_SIZE,
+  GAME_MESSAGE_HEADER_SIZE,
+  PING_PONG_SIZE,
+} from "./messages";
 import type { FieldType, Infer } from "./schema";
 import type { ClientTransport } from "./transport";
 import type { PlayerInput, RenderFn, TickFn } from "./types";
@@ -71,9 +77,6 @@ export interface ClientRuntimeOptions<
 // Default buffer size for outgoing messages (can grow if needed)
 const SEND_BUFFER_SIZE = 2048;
 
-// Size of the tick header in messages (uint32)
-const TICK_HEADER_SIZE = 4;
-
 /**
  * The ClientRuntime orchestrates the game loop, interpolation, and rendering.
  */
@@ -136,17 +139,42 @@ export class ClientRuntime<
   }
 
   /**
-   * Handle incoming state message from server.
-   * Message format: [tick: uint32][state: encoded]
+   * Handle incoming message from server.
+   * Message format: [type: uint8][...payload]
    */
   private handleMessage(data: Uint8Array): void {
+    if (data.length < MESSAGE_TYPE_SIZE) {
+      return; // Invalid message
+    }
+
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const messageType = view.getUint8(0);
 
-    // Read tick from header
-    const serverTick = view.getUint32(0, true);
+    switch (messageType) {
+      case MessageType.STATE:
+        this.handleStateMessage(view, data);
+        break;
+      case MessageType.PONG:
+        this.handlePongMessage(view);
+        break;
+      // Ignore unknown message types
+    }
+  }
 
-    // Decode state starting after tick header
-    const { value: state } = this.schema.decode(view, data, TICK_HEADER_SIZE);
+  /**
+   * Handle incoming state message.
+   * Format: [type: uint8][tick: uint32][state: encoded]
+   */
+  private handleStateMessage(view: DataView, data: Uint8Array): void {
+    // Read tick from header (after type byte)
+    const serverTick = view.getUint32(MESSAGE_TYPE_SIZE, true);
+
+    // Decode state starting after full header
+    const { value: state } = this.schema.decode(
+      view,
+      data,
+      GAME_MESSAGE_HEADER_SIZE
+    );
 
     // Validate the state
     this.schema.assertValid(state);
@@ -158,7 +186,17 @@ export class ClientRuntime<
     this._lastServerTick = serverTick;
   }
 
+  /**
+   * Handle incoming pong message.
+   * Format: [type: uint8][timestamp: float64]
+   */
+  private handlePongMessage(view: DataView): void {
+    const timestamp = view.getFloat64(MESSAGE_TYPE_SIZE, true);
+    this._lastPongTimestamp = timestamp;
+  }
+
   private _lastServerTick: number | undefined;
+  private _lastPongTimestamp: number | undefined;
 
   /**
    * The current tick number.
@@ -194,6 +232,15 @@ export class ClientRuntime<
    */
   get lastServerTick(): number | undefined {
     return this._lastServerTick;
+  }
+
+  /**
+   * Get the timestamp from the last pong message received.
+   * This is the same timestamp that was sent in the ping.
+   * Returns undefined if no pong has been received yet.
+   */
+  get lastPongTimestamp(): number | undefined {
+    return this._lastPongTimestamp;
   }
 
   /**
@@ -241,7 +288,7 @@ export class ClientRuntime<
   /**
    * Validate and send player input to the server.
    * Also stores the input in the local player's buffer for rollback.
-   * Message format: [tick: uint32][input: encoded]
+   * Message format: [type: uint8][tick: uint32][input: encoded]
    * @param input - The input to send (must match inputSchema).
    * @throws {ValidationError} If the input is invalid according to the schema.
    */
@@ -255,28 +302,53 @@ export class ClientRuntime<
       localBuffer.set(this.currentTick, input);
     }
 
-    // Ensure send buffer is large enough (tick header + input)
+    // Ensure send buffer is large enough (header + input)
     const inputSize = this.inputSchema.calcSize(input);
-    const totalSize = TICK_HEADER_SIZE + inputSize;
+    const totalSize = GAME_MESSAGE_HEADER_SIZE + inputSize;
     if (totalSize > this.sendBuffer.length) {
       this.growSendBuffer(totalSize);
     }
 
-    // Write tick header
-    this.sendView.setUint32(0, this.currentTick, true);
+    // Write message type
+    this.sendView.setUint8(0, MessageType.INPUT);
 
-    // Encode input after tick header
+    // Write tick (after type byte)
+    this.sendView.setUint32(MESSAGE_TYPE_SIZE, this.currentTick, true);
+
+    // Encode input after header
     const bytesWritten = this.inputSchema.encode(
       input,
       this.sendView,
       this.sendBuffer,
-      TICK_HEADER_SIZE
+      GAME_MESSAGE_HEADER_SIZE
     );
 
-    // Send tick header + input
+    // Send complete message
     this.transport.send(
-      this.sendBuffer.subarray(0, TICK_HEADER_SIZE + bytesWritten)
+      this.sendBuffer.subarray(0, GAME_MESSAGE_HEADER_SIZE + bytesWritten)
     );
+  }
+
+  /**
+   * Send a ping message to the server.
+   * The server will respond with a pong containing the same timestamp.
+   * Message format: [type: uint8][timestamp: float64]
+   * @param timestamp - The timestamp to include in the ping (e.g., performance.now())
+   */
+  sendPing(timestamp: number): void {
+    // Ensure send buffer is large enough
+    if (PING_PONG_SIZE > this.sendBuffer.length) {
+      this.growSendBuffer(PING_PONG_SIZE);
+    }
+
+    // Write message type
+    this.sendView.setUint8(0, MessageType.PING);
+
+    // Write timestamp
+    this.sendView.setFloat64(MESSAGE_TYPE_SIZE, timestamp, true);
+
+    // Send ping message
+    this.transport.send(this.sendBuffer.subarray(0, PING_PONG_SIZE));
   }
 
   /**

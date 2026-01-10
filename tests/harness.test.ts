@@ -1,5 +1,12 @@
 import { describe, it, expect } from "bun:test";
-import { schema, number, string, array, type GameDefinition } from "tickframe";
+import {
+  schema,
+  number,
+  string,
+  array,
+  MessageType,
+  type GameDefinition,
+} from "tickframe";
 import { createTestHarness, type TestRenderContext } from "tickframe/testing";
 
 // =============================================================================
@@ -430,5 +437,96 @@ describe("tick numbers in messages", () => {
       harness.server.doTick(); // Tick 2: +3
       expect(harness.server.getState().players[0].x).toBe(6);
     });
+  });
+});
+
+// =============================================================================
+// Ping/Pong
+// =============================================================================
+
+describe("ping/pong", () => {
+  it("client can send ping and receives pong with same timestamp", () => {
+    const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
+
+    // Initially no pong received
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBeUndefined();
+
+    // Send ping with specific timestamp
+    const pingTime = 12345.678;
+    harness.clients["alice"].runtime.sendPing(pingTime);
+
+    // Server should have automatically responded with pong
+    // The pong timestamp should match what we sent
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(pingTime);
+  });
+
+  it("multiple pings update lastPongTimestamp", () => {
+    const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
+
+    harness.clients["alice"].runtime.sendPing(100);
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(100);
+
+    harness.clients["alice"].runtime.sendPing(200);
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(200);
+
+    harness.clients["alice"].runtime.sendPing(300);
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(300);
+  });
+
+  it("each client gets their own pong response", () => {
+    const harness = createTestHarness(
+      createTestGame(),
+      ["alice", "bob"],
+      testConfig
+    );
+
+    // Alice pings with 111
+    harness.clients["alice"].runtime.sendPing(111);
+
+    // Bob pings with 222
+    harness.clients["bob"].runtime.sendPing(222);
+
+    // Each should have their own timestamp
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(111);
+    expect(harness.clients["bob"].runtime.lastPongTimestamp).toBe(222);
+  });
+
+  it("ping/pong works alongside normal game messages", () => {
+    const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
+
+    harness.playerJoin("alice");
+
+    // Send ping
+    harness.clients["alice"].runtime.sendPing(1000);
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(1000);
+
+    // Server tick still works
+    harness.server.doTick();
+    expect(harness.clients["alice"].runtime.lastServerTick).toBe(0);
+
+    // Client can still send input
+    harness.clients["alice"].runtime.doTick();
+    harness.clients["alice"].runtime.sendInput({ dx: 5 });
+
+    // Server processes it
+    harness.server.doTick();
+    expect(harness.server.getState().players[0].x).toBe(5);
+
+    // Another ping still works
+    harness.clients["alice"].runtime.sendPing(2000);
+    expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(2000);
+  });
+});
+
+// =============================================================================
+// Message Type Headers
+// =============================================================================
+
+describe("message type headers", () => {
+  it("MessageType constants are correctly defined", () => {
+    expect(MessageType.STATE).toBe(0x00);
+    expect(MessageType.INPUT).toBe(0x01);
+    expect(MessageType.PING).toBe(0x02);
+    expect(MessageType.PONG).toBe(0x03);
   });
 });
