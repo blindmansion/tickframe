@@ -31,6 +31,9 @@ function interpolateValue(
   // Default behavior based on field kind
   switch (field._kind) {
     case "number": {
+      // Handle edge cases to avoid floating-point precision issues
+      if (t <= 0) return a;
+      if (t >= 1) return b;
       const numA = a as number;
       const numB = b as number;
       return numA + (numB - numA) * t;

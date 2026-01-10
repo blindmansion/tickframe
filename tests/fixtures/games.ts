@@ -46,11 +46,7 @@ export const minimalGame = {
   tick: (tick: number, state: MinimalState) => {
     state.tick = tick;
   },
-  render: (
-    _playerId: string,
-    state: MinimalState,
-    ctx: TestRenderContext
-  ) => {
+  render: (_playerId: string, state: MinimalState, ctx: TestRenderContext) => {
     ctx.display("state", state);
   },
   onJoin: () => {},
