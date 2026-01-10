@@ -29,7 +29,7 @@ import type {
 export interface ServerRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>
+  C
 > {
   /**
    * The schema defining the game state structure.
@@ -42,14 +42,9 @@ export interface ServerRuntimeOptions<
   inputSchema: I;
 
   /**
-   * The schema defining the game configuration.
+   * The game configuration (immutable for the duration of the game).
    */
-  configSchema: C;
-
-  /**
-   * The game configuration (validated, immutable).
-   */
-  config: Infer<C>;
+  config: C;
 
   /**
    * The initial game state (already created from config).
@@ -59,17 +54,17 @@ export interface ServerRuntimeOptions<
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
+  tick: TickFn<Infer<S>, Infer<I>, C>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>, Infer<C>>;
+  onJoin: OnJoinFn<Infer<S>, C>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>, Infer<C>>;
+  onLeave: OnLeaveFn<Infer<S>, C>;
 
   /**
    * The transport for network communication.
@@ -88,16 +83,15 @@ export interface ServerRuntimeOptions<
 export class ServerRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>
+  C
 > {
   private readonly schema: S;
   private readonly inputSchema: I;
-  private readonly configSchema: C;
-  private readonly config: Infer<C>;
+  private readonly config: C;
   private readonly options: RuntimeOptions;
-  private readonly tickFn: TickFn<Infer<S>, Infer<I>, Infer<C>>;
-  private readonly onJoinFn: OnJoinFn<Infer<S>, Infer<C>>;
-  private readonly onLeaveFn: OnLeaveFn<Infer<S>, Infer<C>>;
+  private readonly tickFn: TickFn<Infer<S>, Infer<I>, C>;
+  private readonly onJoinFn: OnJoinFn<Infer<S>, C>;
+  private readonly onLeaveFn: OnLeaveFn<Infer<S>, C>;
   private readonly transport: ServerTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
@@ -116,7 +110,6 @@ export class ServerRuntime<
   constructor(opts: ServerRuntimeOptions<S, I, C>) {
     this.schema = opts.schema;
     this.inputSchema = opts.inputSchema;
-    this.configSchema = opts.configSchema;
     this.config = opts.config;
     this.options = opts.options;
     this.schema.assertValid(opts.initialState);
@@ -265,7 +258,7 @@ export class ServerRuntime<
   /**
    * Get the game configuration.
    */
-  getConfig(): Infer<C> {
+  getConfig(): C {
     return this.config;
   }
 

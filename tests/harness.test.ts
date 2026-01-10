@@ -27,12 +27,10 @@ const inputSchema = schema({
   dx: number(),
 });
 
-// Empty config schema for simple test game
-const configSchema = schema({});
-
 type GameState = typeof gameSchema._type;
 type Input = typeof inputSchema._type;
-type Config = typeof configSchema._type;
+// Config is now a plain TypeScript type, not a schema
+type Config = Record<string, never>;
 type RenderResult = { tick: number; playerCount: number };
 
 const testConfig: Config = {};
@@ -40,13 +38,12 @@ const testConfig: Config = {};
 function createTestGame(): GameDefinition<
   typeof gameSchema,
   typeof inputSchema,
-  typeof configSchema,
+  Config,
   TestRenderContext<RenderResult>
 > {
   return {
     schema: gameSchema,
     inputSchema,
-    configSchema,
     createInitialState: () => ({ tick: 0, players: [] }),
 
     tick(tick, state, inputs, _config) {
@@ -186,19 +183,23 @@ describe("render capture", () => {
     const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
 
     harness.playerJoin("alice");
-    harness.server.doTick();
+    harness.server.doTick(); // Broadcasts state, initializes client
 
-    // Client renders
+    // Client is now ready and can render
+    expect(harness.clients["alice"].runtime.isReady).toBe(true);
     harness.clients["alice"].runtime.doRender(1.0);
 
     expect(harness.clients["alice"].renders["frame"]).toEqual({
       tick: 0,
-      playerCount: 0, // Client hasn't received server state yet in this simple test
+      playerCount: 1, // Client received server state with alice joined
     });
   });
 
   it("clears render output", () => {
     const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
+
+    // Client must receive state before it can render
+    harness.server.doTick(); // Broadcasts state, initializes client
 
     harness.clients["alice"].runtime.doRender(1.0);
     expect(harness.clients["alice"].renders["frame"]).toBeDefined();
@@ -226,7 +227,18 @@ describe("tick progression", () => {
   it("client tick increments independently", () => {
     const harness = createTestHarness(createTestGame(), ["alice"], testConfig);
 
+    // Client tick is undefined before receiving state
+    expect(harness.clients["alice"].runtime.tick).toBeUndefined();
+    expect(harness.clients["alice"].runtime.isReady).toBe(false);
+
+    // Server broadcasts state at tick 0, client initializes
+    harness.server.doTick();
+
+    // Client now has a tick (initialized to server tick 0)
+    expect(harness.clients["alice"].runtime.isReady).toBe(true);
     expect(harness.clients["alice"].runtime.tick).toBe(0);
+
+    // Client tick increments independently
     harness.clients["alice"].runtime.doTick();
     expect(harness.clients["alice"].runtime.tick).toBe(1);
   });
@@ -295,14 +307,28 @@ describe("tick numbers in messages", () => {
 
       harness.playerJoin("alice");
 
-      // Client sends input for tick 0 before server processes tick 0
-      harness.clients["alice"].runtime.sendInput({ dx: 7 });
-
-      // Server processes tick 0 - should apply the input
+      // Server processes tick 0 - alice joins, state broadcast, client initializes
       harness.server.doTick();
 
+      // Client is now at tick 0, sends input for tick 0
+      expect(harness.clients["alice"].runtime.tick).toBe(0);
+      harness.clients["alice"].runtime.sendInput({ dx: 7 });
+
+      // Server processes tick 1 - should apply the input for tick 0
+      // Wait, the client sent input for tick 0, but server is now at tick 1
+      // So we need to check that input was stored at tick 0
+      const inputBuffer = harness.server.getInputBuffer("alice");
+      expect(inputBuffer!.get(0)).toEqual({ dx: 7 });
+
+      // The input was sent for tick 0, which the server already processed
+      // So it won't be applied. Let's test the forward case instead:
+      harness.clients["alice"].runtime.doTick(); // Client now at tick 1
+      harness.clients["alice"].runtime.sendInput({ dx: 8 }); // Input for tick 1
+
+      // Server processes tick 1 - should apply the input
+      harness.server.doTick();
       const player = harness.server.getState().players[0];
-      expect(player.x).toBe(7);
+      expect(player.x).toBe(8);
     });
   });
 
@@ -419,6 +445,11 @@ describe("tick numbers in messages", () => {
       );
 
       harness.playerJoin("alice");
+      // Server tick 0: alice joins, state broadcast
+      harness.server.doTick();
+
+      // Client is now initialized at tick 0
+      expect(harness.clients["alice"].runtime.tick).toBe(0);
 
       // Send inputs for ticks 0, 1, 2
       harness.clients["alice"].runtime.sendInput({ dx: 1 }); // tick 0
@@ -427,15 +458,14 @@ describe("tick numbers in messages", () => {
       harness.clients["alice"].runtime.doTick();
       harness.clients["alice"].runtime.sendInput({ dx: 3 }); // tick 2
 
-      // Server processes all ticks
-      harness.server.doTick(); // Tick 0: +1
-      expect(harness.server.getState().players[0].x).toBe(1);
-
+      // Server processes remaining ticks (already did tick 0 which had no input yet)
+      // Input for tick 0 was sent AFTER server processed tick 0, so it won't be applied
+      // Inputs for ticks 1, 2 will be applied
       harness.server.doTick(); // Tick 1: +2
-      expect(harness.server.getState().players[0].x).toBe(3);
+      expect(harness.server.getState().players[0].x).toBe(2);
 
       harness.server.doTick(); // Tick 2: +3
-      expect(harness.server.getState().players[0].x).toBe(6);
+      expect(harness.server.getState().players[0].x).toBe(5);
     });
   });
 });
@@ -496,20 +526,26 @@ describe("ping/pong", () => {
 
     harness.playerJoin("alice");
 
-    // Send ping
+    // Send ping (works even before client is ready)
     harness.clients["alice"].runtime.sendPing(1000);
     expect(harness.clients["alice"].runtime.lastPongTimestamp).toBe(1000);
 
-    // Server tick still works
+    // Server tick 0: alice joins, state broadcast, client initializes
     harness.server.doTick();
     expect(harness.clients["alice"].runtime.lastServerTick).toBe(0);
+    expect(harness.clients["alice"].runtime.isReady).toBe(true);
 
-    // Client can still send input
-    harness.clients["alice"].runtime.doTick();
-    harness.clients["alice"].runtime.sendInput({ dx: 5 });
+    // Client can now send input (at tick 0)
+    harness.clients["alice"].runtime.sendInput({ dx: 5 }); // input for tick 0
 
-    // Server processes it
-    harness.server.doTick();
+    // Client advances
+    harness.clients["alice"].runtime.doTick(); // client now at tick 1
+
+    // Server processes tick 1 - but input was for tick 0 which already passed
+    // Let's send input for tick 1
+    harness.clients["alice"].runtime.sendInput({ dx: 5 }); // input for tick 1
+
+    harness.server.doTick(); // tick 1
     expect(harness.server.getState().players[0].x).toBe(5);
 
     // Another ping still works

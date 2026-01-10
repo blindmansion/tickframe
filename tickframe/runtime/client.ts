@@ -21,11 +21,14 @@ import type { PlayerInput, RenderFn, RuntimeOptions, TickFn } from "./types";
 
 /**
  * ClientRuntime configuration options.
+ *
+ * Note: The client does not receive `initialState` — it waits for the first
+ * STATE message from the server to initialize. This enables mid-game joining.
  */
 export interface ClientRuntimeOptions<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderContext
 > {
   /**
@@ -39,29 +42,19 @@ export interface ClientRuntimeOptions<
   inputSchema: I;
 
   /**
-   * The schema defining the game configuration.
+   * The game configuration (received via HTTP before connecting).
    */
-  configSchema: C;
-
-  /**
-   * The game configuration (validated, immutable).
-   */
-  config: Infer<C>;
-
-  /**
-   * The initial game state (already created from config).
-   */
-  initialState: Infer<S>;
+  config: C;
 
   /**
    * The tick function called each simulation step.
    */
-  tick: TickFn<Infer<S>, Infer<I>, Infer<C>>;
+  tick: TickFn<Infer<S>, Infer<I>, C>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext, Infer<C>>;
+  render: RenderFn<Infer<S>, RenderContext, C>;
 
   /**
    * The player ID for this client.
@@ -86,30 +79,37 @@ export interface ClientRuntimeOptions<
 
 /**
  * The ClientRuntime orchestrates the game loop, interpolation, and rendering.
+ *
+ * The client starts in an uninitialized state and waits for the first STATE
+ * message from the server before it can run ticks or render. This enables
+ * mid-game joining — the server sends the current state, and the client
+ * initializes from that rather than from a config-based initial state.
+ *
+ * Check `isReady` before calling `doTick()` or `doRender()`.
  */
 export class ClientRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderContext
 > {
   private readonly schema: S;
   private readonly inputSchema: I;
-  private readonly configSchema: C;
-  private readonly config: Infer<C>;
+  private readonly config: C;
   private readonly options: RuntimeOptions;
   readonly playerId: string;
-  private readonly tickFn: TickFn<Infer<S>, Infer<I>, Infer<C>>;
-  private readonly renderFn: RenderFn<Infer<S>, RenderContext, Infer<C>>;
+  private readonly tickFn: TickFn<Infer<S>, Infer<I>, C>;
+  private readonly renderFn: RenderFn<Infer<S>, RenderContext, C>;
   private readonly renderContext: RenderContext;
   private readonly transport: ClientTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
   private readonly sendBuffer: SendBuffer;
 
-  private currentTick = 0;
-  private prevState: Infer<S>;
-  private currState: Infer<S>;
+  // Initialization state — undefined until first STATE received
+  private currentTick: number | undefined;
+  private prevState: Infer<S> | undefined;
+  private currState: Infer<S> | undefined;
 
   // State history for rollback/reconciliation
   private readonly stateBuffer: StateBuffer<Infer<S>>;
@@ -120,13 +120,9 @@ export class ClientRuntime<
   constructor(opts: ClientRuntimeOptions<S, I, C, RenderContext>) {
     this.schema = opts.schema;
     this.inputSchema = opts.inputSchema;
-    this.configSchema = opts.configSchema;
     this.config = opts.config;
     this.options = opts.options;
     this.playerId = opts.playerId;
-    this.schema.assertValid(opts.initialState);
-    this.prevState = structuredClone(opts.initialState);
-    this.currState = structuredClone(opts.initialState);
     this.tickFn = opts.tick;
     this.renderFn = opts.render;
     this.renderContext = opts.renderContext;
@@ -143,6 +139,15 @@ export class ClientRuntime<
 
     // Listen for incoming state messages
     this.transport.on("message", this.handleMessage.bind(this));
+  }
+
+  /**
+   * Whether the client has received initial state from the server.
+   * Returns false until the first STATE message is received.
+   * Check this before calling doTick() or doRender().
+   */
+  get isReady(): boolean {
+    return this.currState !== undefined;
   }
 
   /**
@@ -171,6 +176,9 @@ export class ClientRuntime<
   /**
    * Handle incoming state message.
    * Format: [type: uint8][tick: uint32][state: encoded]
+   *
+   * On the first STATE message, the client initializes its state and tick.
+   * Subsequent STATE messages are stored in the buffer for reconciliation.
    */
   private handleStateMessage(view: DataView, data: Uint8Array): void {
     const { tick: serverTick } = readGameHeader(view);
@@ -184,6 +192,14 @@ export class ClientRuntime<
 
     // Validate the state
     this.schema.assertValid(state);
+
+    // First STATE message: initialize the client
+    if (!this.isReady) {
+      this.currentTick = serverTick;
+      this.currState = structuredClone(state);
+      this.prevState = structuredClone(state);
+      this.stateBuffer.clear();
+    }
 
     // Store the authoritative state for reconciliation
     this.stateBuffer.save(serverTick, state);
@@ -205,29 +221,32 @@ export class ClientRuntime<
 
   /**
    * The current tick number.
+   * Returns undefined if the client hasn't received initial state yet.
    */
-  get tick(): number {
+  get tick(): number | undefined {
     return this.currentTick;
   }
 
   /**
    * Get the current state (post-tick).
+   * Returns undefined if the client hasn't received initial state yet.
    */
-  getState(): Infer<S> {
+  getState(): Infer<S> | undefined {
     return this.currState;
   }
 
   /**
    * Get the previous state (pre-tick).
+   * Returns undefined if the client hasn't received initial state yet.
    */
-  getPrevState(): Infer<S> {
+  getPrevState(): Infer<S> | undefined {
     return this.prevState;
   }
 
   /**
    * Get the game configuration.
    */
-  getConfig(): Infer<C> {
+  getConfig(): C {
     return this.config;
   }
 
@@ -258,9 +277,21 @@ export class ClientRuntime<
   /**
    * Advance the simulation by one tick.
    * Saves state to buffer for potential rollback.
+   *
+   * @throws {Error} If called before isReady is true.
    * @throws {ValidationError} If the tick function produces invalid state.
    */
   doTick(): void {
+    if (
+      this.currentTick === undefined ||
+      this.currState === undefined ||
+      this.prevState === undefined
+    ) {
+      throw new Error(
+        "ClientRuntime.doTick() called before receiving initial state. Check isReady first."
+      );
+    }
+
     // Save current state as previous before advancing
     this.prevState = structuredClone(this.currState);
 
@@ -284,10 +315,18 @@ export class ClientRuntime<
 
   /**
    * Render the current frame with interpolation.
+   *
    * @param alpha - Interpolation factor between previous and current state (0-1).
    *                0 = render prevState, 1 = render currState.
+   * @throws {Error} If called before isReady is true.
    */
   doRender(alpha: number): void {
+    if (this.currState === undefined || this.prevState === undefined) {
+      throw new Error(
+        "ClientRuntime.doRender() called before receiving initial state. Check isReady first."
+      );
+    }
+
     const renderState = interpolate(
       this.schema,
       this.prevState,
@@ -301,10 +340,18 @@ export class ClientRuntime<
    * Validate and send player input to the server.
    * Also stores the input in the local player's buffer for rollback.
    * Message format: [type: uint8][tick: uint32][input: encoded]
+   *
    * @param input - The input to send (must match inputSchema).
+   * @throws {Error} If called before isReady is true.
    * @throws {ValidationError} If the input is invalid according to the schema.
    */
   sendInput(input: Infer<I>): void {
+    if (this.currentTick === undefined) {
+      throw new Error(
+        "ClientRuntime.sendInput() called before receiving initial state. Check isReady first."
+      );
+    }
+
     this.inputSchema.assertValid(input);
 
     // Store in local player's input buffer

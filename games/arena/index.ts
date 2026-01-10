@@ -11,8 +11,7 @@ import { defineGame } from "tickframe";
 import { gameSchema, inputSchema } from "./schema";
 
 // Import config
-import { configSchema } from "./config";
-export { defaultConfig, configSchema } from "./config";
+export { defaultConfig } from "./config";
 export type { Config } from "./config";
 
 // Import game logic
@@ -28,7 +27,6 @@ import { render } from "./render";
 export const arenaGame = defineGame({
   schema: gameSchema,
   inputSchema,
-  configSchema,
 
   createInitialState,
   tick,

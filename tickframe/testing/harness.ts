@@ -1,4 +1,4 @@
-import type { FieldType, Infer } from "../schema";
+import type { FieldType } from "../schema";
 import {
   createClientRuntime,
   createServerRuntime,
@@ -149,7 +149,7 @@ class MockServerTransport implements ServerTransport {
 export interface TestClient<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderResult
 > {
   /** The client runtime */
@@ -168,7 +168,7 @@ export interface TestClient<
 export interface TestHarness<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderResult
 > {
   /** The server runtime */
@@ -188,6 +188,10 @@ export interface TestHarness<
  * Create a fully wired test harness from a GameDefinition.
  * Sets up mock transports that simulate network communication.
  *
+ * Note: Clients start uninitialized and won't be ready until they receive
+ * a STATE message from the server. Call `server.doTick()` to broadcast
+ * state to clients before calling client methods like doTick/doRender/sendInput.
+ *
  * @param game - The complete game definition (must use TestRenderContext<T>)
  * @param playerIds - Array of player IDs to create clients for
  * @param config - The game configuration passed to createInitialState
@@ -197,12 +201,12 @@ export interface TestHarness<
 export function createTestHarness<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderResult
 >(
   game: GameDefinition<S, I, C, TestRenderContext<RenderResult>>,
   playerIds: string[],
-  config: Infer<C>,
+  config: C,
   options: RuntimeOptions = DEFAULT_RUNTIME_OPTIONS
 ): TestHarness<S, I, C, RenderResult> {
   // Create server transport

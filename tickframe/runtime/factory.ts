@@ -19,13 +19,12 @@ import type {
 export function toServerDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderContext
 >(game: GameDefinition<S, I, C, RenderContext>): ServerDefinition<S, I, C> {
   return {
     schema: game.schema,
     inputSchema: game.inputSchema,
-    configSchema: game.configSchema,
     createInitialState: game.createInitialState,
     tick: game.tick,
     onJoin: game.onJoin,
@@ -35,11 +34,13 @@ export function toServerDefinition<
 
 /**
  * Extract the ClientDefinition from a GameDefinition.
+ * Note: The client does not need createInitialState as it receives
+ * the initial state from the server.
  */
 export function toClientDefinition<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderContext
 >(
   game: GameDefinition<S, I, C, RenderContext>
@@ -47,8 +48,6 @@ export function toClientDefinition<
   return {
     schema: game.schema,
     inputSchema: game.inputSchema,
-    configSchema: game.configSchema,
-    createInitialState: game.createInitialState,
     tick: game.tick,
     render: game.render,
   };
@@ -60,25 +59,24 @@ export function toClientDefinition<
 
 /**
  * Create a ServerRuntime from a ServerDefinition, transport, config, and options.
+ *
+ * The server creates the initial state from the config and manages the
+ * authoritative game simulation.
  */
 export function createServerRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>
+  C
 >(
   definition: ServerDefinition<S, I, C>,
   transport: ServerTransport,
-  config: Infer<C>,
+  config: C,
   options: RuntimeOptions
 ): ServerRuntime<S, I, C> {
-  // Validate config against schema
-  definition.configSchema.assertValid(config);
-
   const initialState = definition.createInitialState(config);
   return new ServerRuntime({
     schema: definition.schema,
     inputSchema: definition.inputSchema,
-    configSchema: definition.configSchema,
     config,
     initialState,
     tick: definition.tick,
@@ -91,30 +89,29 @@ export function createServerRuntime<
 
 /**
  * Create a ClientRuntime from a ClientDefinition plus client-specific parameters.
+ *
+ * The client does not receive initial state here — it waits for the first
+ * STATE message from the server to initialize. This enables mid-game joining.
+ *
+ * Config should be obtained from the platform (via HTTP) before connecting.
  */
 export function createClientRuntime<
   S extends FieldType<unknown>,
   I extends FieldType<unknown>,
-  C extends FieldType<unknown>,
+  C,
   RenderContext
 >(
   definition: ClientDefinition<S, I, C, RenderContext>,
   playerId: string,
   transport: ClientTransport,
   renderContext: RenderContext,
-  config: Infer<C>,
+  config: C,
   options: RuntimeOptions
 ): ClientRuntime<S, I, C, RenderContext> {
-  // Validate config against schema
-  definition.configSchema.assertValid(config);
-
-  const initialState = definition.createInitialState(config);
   return new ClientRuntime({
     schema: definition.schema,
     inputSchema: definition.inputSchema,
-    configSchema: definition.configSchema,
     config,
-    initialState,
     tick: definition.tick,
     render: definition.render,
     playerId,
