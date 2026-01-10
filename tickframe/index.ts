@@ -25,6 +25,10 @@ export { interpolate, lerp, lerpAngle, snap } from "./interpolation";
 // Comparison
 export { stateEquals } from "./comparison";
 
+// Resimulation
+export { gatherInputs, resimulate } from "./resimulation";
+export type { ResimulateOptions, ResimulateResult } from "./resimulation";
+
 // Messages
 export { MessageType } from "./messages";
 export type { MessageTypeValue } from "./messages";
