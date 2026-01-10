@@ -56,3 +56,37 @@ export {
   sendInputAndDeliver,
   measureRTT,
 } from "./scenarios";
+
+// =============================================================================
+// Smoothness Metrics
+// =============================================================================
+//
+// Track numeric values over time to measure motion quality.
+// Use SmoothnessRecorder for single values, MultiFieldSmoothnessTracker for multiple.
+// =============================================================================
+
+export { SmoothnessRecorder, MultiFieldSmoothnessTracker } from "./smoothness";
+export type {
+  SmoothnessMetrics,
+  SmoothnessRecorderOptions,
+} from "./smoothness";
+
+// =============================================================================
+// Divergence Metrics
+// =============================================================================
+//
+// Compare predicted vs authoritative state to measure prediction accuracy.
+// Use DivergenceRecorder to track divergence over time.
+// =============================================================================
+
+export {
+  DivergenceRecorder,
+  DivergenceThresholds,
+  computeDivergence,
+  computePerFieldDivergence,
+  assertDivergenceWithinBounds,
+} from "./divergence";
+export type {
+  DivergenceMetrics,
+  DivergenceRecorderOptions,
+} from "./divergence";
