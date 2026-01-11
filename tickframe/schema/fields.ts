@@ -1,4 +1,6 @@
 import {
+  type EmptyTags,
+  type FieldTags,
   type FieldType,
   type InterpolateFn,
   type ValidateFn,
@@ -11,8 +13,11 @@ import {
 // Number Field
 // =============================================================================
 
-class NumberField implements FieldType<number> {
+class NumberField<Tags extends FieldTags = EmptyTags>
+  implements FieldType<number, Tags>
+{
   readonly _type!: number;
+  readonly _tags: Tags = {} as Tags;
   readonly _kind = "number" as const;
   readonly size = 8;
   _interpolate?: InterpolateFn<number>;
@@ -61,21 +66,52 @@ class NumberField implements FieldType<number> {
     }
   }
 
-  interpolate(fn: InterpolateFn<number>): NumberField {
+  interpolate(fn: InterpolateFn<number>): NumberField<Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<number>, message?: string): NumberField {
+  check(fn: ValidateFn<number>, message?: string): NumberField<Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
     return clone;
   }
+
+  // Tag builder methods
+  clientAuth(): NumberField<Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): NumberField<Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): NumberField<Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): NumberField<Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): NumberField<Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
+    return clone;
+  }
 }
 
-export function number(): NumberField {
+export function number(): NumberField<EmptyTags> {
   return new NumberField();
 }
 
@@ -83,8 +119,11 @@ export function number(): NumberField {
 // String Field
 // =============================================================================
 
-class StringField implements FieldType<string> {
+class StringField<Tags extends FieldTags = EmptyTags>
+  implements FieldType<string, Tags>
+{
   readonly _type!: string;
+  readonly _tags: Tags = {} as Tags;
   readonly _kind = "string" as const;
   readonly size = null; // Variable size
   _interpolate?: InterpolateFn<string>;
@@ -133,21 +172,52 @@ class StringField implements FieldType<string> {
     }
   }
 
-  interpolate(fn: InterpolateFn<string>): StringField {
+  interpolate(fn: InterpolateFn<string>): StringField<Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<string>, message?: string): StringField {
+  check(fn: ValidateFn<string>, message?: string): StringField<Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
     return clone;
   }
+
+  // Tag builder methods
+  clientAuth(): StringField<Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): StringField<Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): StringField<Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): StringField<Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): StringField<Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
+    return clone;
+  }
 }
 
-export function string(): StringField {
+export function string(): StringField<EmptyTags> {
   return new StringField();
 }
 
@@ -155,8 +225,11 @@ export function string(): StringField {
 // Boolean Field
 // =============================================================================
 
-class BooleanField implements FieldType<boolean> {
+class BooleanField<Tags extends FieldTags = EmptyTags>
+  implements FieldType<boolean, Tags>
+{
   readonly _type!: boolean;
+  readonly _tags: Tags = {} as Tags;
   readonly _kind = "boolean" as const;
   readonly size = 1;
   _interpolate?: InterpolateFn<boolean>;
@@ -202,21 +275,52 @@ class BooleanField implements FieldType<boolean> {
     }
   }
 
-  interpolate(fn: InterpolateFn<boolean>): BooleanField {
+  interpolate(fn: InterpolateFn<boolean>): BooleanField<Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<boolean>, message?: string): BooleanField {
+  check(fn: ValidateFn<boolean>, message?: string): BooleanField<Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
     return clone;
   }
+
+  // Tag builder methods
+  clientAuth(): BooleanField<Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): BooleanField<Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): BooleanField<Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): BooleanField<Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): BooleanField<Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
+    return clone;
+  }
 }
 
-export function boolean(): BooleanField {
+export function boolean(): BooleanField<EmptyTags> {
   return new BooleanField();
 }
 
@@ -235,8 +339,11 @@ export type Ref<T> = string & { readonly __refTarget?: T };
  * RefField is a string field that carries type information about what
  * entity type it references. Serializes identically to StringField.
  */
-class RefField<T> implements FieldType<Ref<T>> {
+class RefField<T, Tags extends FieldTags = EmptyTags>
+  implements FieldType<Ref<T>, Tags>
+{
   readonly _type!: Ref<T>;
+  readonly _tags: Tags = {} as Tags;
   readonly _kind = "string" as const; // Same as string for interpolation
   readonly size = null; // Variable size
   readonly _refTarget!: T; // Phantom type for the referenced entity type
@@ -287,16 +394,47 @@ class RefField<T> implements FieldType<Ref<T>> {
     }
   }
 
-  interpolate(fn: InterpolateFn<Ref<T>>): RefField<T> {
+  interpolate(fn: InterpolateFn<Ref<T>>): RefField<T, Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<Ref<T>>, message?: string): RefField<T> {
+  check(fn: ValidateFn<Ref<T>>, message?: string): RefField<T, Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
+    return clone;
+  }
+
+  // Tag builder methods
+  clientAuth(): RefField<T, Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): RefField<T, Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): RefField<T, Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): RefField<T, Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): RefField<T, Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
     return clone;
   }
 }
@@ -321,10 +459,10 @@ class RefField<T> implements FieldType<Ref<T>> {
  * ```
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function ref<S extends import("./schema").Schema<any>>(
+export function ref<S extends import("./schema").Schema<any, any>>(
   _target: S
-): RefField<Infer<S>> {
-  return new RefField<Infer<S>>();
+): RefField<Infer<S>, EmptyTags> {
+  return new RefField<Infer<S>, EmptyTags>();
 }
 
 // Re-export Infer for use in ref

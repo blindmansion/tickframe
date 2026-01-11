@@ -1,4 +1,7 @@
 import {
+  type AnyField,
+  type EmptyTags,
+  type FieldTags,
   type FieldType,
   type InterpolateFn,
   type ValidateFn,
@@ -11,16 +14,23 @@ import {
 // Array Field
 // =============================================================================
 
-class ArrayField<T> implements FieldType<T[]> {
+/**
+ * ArrayField contains an array of items.
+ * The ItemField type parameter preserves the full field type including tags.
+ */
+export class ArrayField<T, ItemField extends AnyField, Tags extends FieldTags = EmptyTags>
+  implements FieldType<T[], Tags>
+{
   readonly _type!: T[];
+  readonly _tags: Tags = {} as Tags;
   readonly _kind = "array" as const;
   readonly size = null; // Variable size
-  readonly _item: FieldType<T>;
+  readonly _item: ItemField;
   _interpolate?: InterpolateFn<T[]>;
   _validate?: ValidateFn<T[]>;
   _validateMessage?: string;
 
-  constructor(itemField: FieldType<T>) {
+  constructor(itemField: ItemField) {
     this._item = itemField;
   }
 
@@ -92,40 +102,78 @@ class ArrayField<T> implements FieldType<T[]> {
     }
   }
 
-  interpolate(fn: InterpolateFn<T[]>): ArrayField<T> {
+  interpolate(fn: InterpolateFn<T[]>): ArrayField<T, ItemField, Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<T[]>, message?: string): ArrayField<T> {
+  check(fn: ValidateFn<T[]>, message?: string): ArrayField<T, ItemField, Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
     return clone;
   }
+
+  // Tag builder methods
+  clientAuth(): ArrayField<T, ItemField, Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): ArrayField<T, ItemField, Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): ArrayField<T, ItemField, Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): ArrayField<T, ItemField, Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): ArrayField<T, ItemField, Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
+    return clone;
+  }
 }
 
-export function array<F extends FieldType<unknown>>(
+export function array<F extends AnyField>(
   itemField: F
-): ArrayField<F["_type"]> {
-  return new ArrayField(itemField as FieldType<F["_type"]>);
+): ArrayField<F["_type"], F, EmptyTags> {
+  return new ArrayField<F["_type"], F, EmptyTags>(itemField);
 }
 
 // =============================================================================
 // Map Field
 // =============================================================================
 
-class MapField<V> implements FieldType<Map<string, V>> {
+/**
+ * MapField contains a Map with string keys and typed values.
+ * The ValueField type parameter preserves the full field type including tags.
+ */
+export class MapField<V, ValueField extends AnyField, Tags extends FieldTags = EmptyTags>
+  implements FieldType<Map<string, V>, Tags>
+{
   readonly _type!: Map<string, V>;
+  readonly _tags: Tags = {} as Tags;
   readonly _kind = "map" as const;
   readonly size = null; // Variable size
-  readonly _value: FieldType<V>;
+  readonly _value: ValueField;
   _interpolate?: InterpolateFn<Map<string, V>>;
   _validate?: ValidateFn<Map<string, V>>;
   _validateMessage?: string;
 
-  constructor(valueField: FieldType<V>) {
+  constructor(valueField: ValueField) {
     this._value = valueField;
   }
 
@@ -229,16 +277,47 @@ class MapField<V> implements FieldType<Map<string, V>> {
     }
   }
 
-  interpolate(fn: InterpolateFn<Map<string, V>>): MapField<V> {
+  interpolate(fn: InterpolateFn<Map<string, V>>): MapField<V, ValueField, Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<Map<string, V>>, message?: string): MapField<V> {
+  check(fn: ValidateFn<Map<string, V>>, message?: string): MapField<V, ValueField, Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
+    return clone;
+  }
+
+  // Tag builder methods
+  clientAuth(): MapField<V, ValueField, Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): MapField<V, ValueField, Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): MapField<V, ValueField, Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): MapField<V, ValueField, Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): MapField<V, ValueField, Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
     return clone;
   }
 }
@@ -255,17 +334,21 @@ class MapField<V> implements FieldType<Map<string, V>> {
  * });
  * ```
  */
-export function map<F extends FieldType<unknown>>(
+export function map<F extends AnyField>(
   valueField: F
-): MapField<F["_type"]> {
-  return new MapField(valueField as FieldType<F["_type"]>);
+): MapField<F["_type"], F, EmptyTags> {
+  return new MapField<F["_type"], F, EmptyTags>(valueField);
 }
 
 // =============================================================================
 // Nested (pass-through for schema composition)
 // =============================================================================
 
+/**
+ * Pass-through for nested schema composition.
+ * Simply returns the schema as-is, preserving all type information including tags.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function nested<S extends import("./schema").Schema<any>>(s: S): S {
+export function nested<S extends import("./schema").Schema<any, any>>(s: S): S {
   return s;
 }
