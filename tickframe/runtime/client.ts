@@ -11,9 +11,19 @@ import {
   readGameHeader,
   readPingPongTimestamp,
 } from "../network/messages";
-import type { FieldType, Infer } from "../schema";
+import type { FieldType, Infer, Schema } from "../schema";
 import type { ClientTransport } from "../network/transport";
-import type { PlayerInput, RenderFn, RuntimeOptions, TickFn } from "./types";
+import type {
+  ApplyInputFn,
+  PlayerInput,
+  RenderFn,
+  RuntimeOptions,
+  TickFn,
+} from "./types";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Client Runtime
@@ -26,7 +36,7 @@ import type { PlayerInput, RenderFn, RuntimeOptions, TickFn } from "./types";
  * STATE message from the server to initialize. This enables mid-game joining.
  */
 export interface ClientRuntimeOptions<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -47,14 +57,21 @@ export interface ClientRuntimeOptions<
   config: C;
 
   /**
-   * The tick function called each simulation step.
+   * Apply a player's input to the game state.
+   * Called for each player input before the tick function.
    */
-  tick: TickFn<Infer<S>, Infer<I>, C>;
+  applyInput: ApplyInputFn<S, Infer<I>, C>;
+
+  /**
+   * The tick function called each simulation step.
+   * Called after all inputs have been applied.
+   */
+  tick: TickFn<S, C>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext, C>;
+  render: RenderFn<S, RenderContext, C>;
 
   /**
    * The player ID for this client.
@@ -88,7 +105,7 @@ export interface ClientRuntimeOptions<
  * Check `isReady` before calling `doTick()` or `doRender()`.
  */
 export class ClientRuntime<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -98,8 +115,9 @@ export class ClientRuntime<
   private readonly config: C;
   private readonly options: RuntimeOptions;
   readonly playerId: string;
-  private readonly tickFn: TickFn<Infer<S>, Infer<I>, C>;
-  private readonly renderFn: RenderFn<Infer<S>, RenderContext, C>;
+  private readonly applyInputFn: ApplyInputFn<S, Infer<I>, C>;
+  private readonly tickFn: TickFn<S, C>;
+  private readonly renderFn: RenderFn<S, RenderContext, C>;
   private readonly renderContext: RenderContext;
   private readonly transport: ClientTransport;
 
@@ -123,6 +141,7 @@ export class ClientRuntime<
     this.config = opts.config;
     this.options = opts.options;
     this.playerId = opts.playerId;
+    this.applyInputFn = opts.applyInput;
     this.tickFn = opts.tick;
     this.renderFn = opts.render;
     this.renderContext = opts.renderContext;
@@ -276,7 +295,7 @@ export class ClientRuntime<
 
   /**
    * Advance the simulation by one tick.
-   * Saves state to buffer for potential rollback.
+   * Applies inputs, runs the tick function, saves state to buffer for potential rollback.
    *
    * @throws {Error} If called before isReady is true.
    * @throws {ValidationError} If the tick function produces invalid state.
@@ -295,7 +314,7 @@ export class ClientRuntime<
     // Save current state as previous before advancing
     this.prevState = structuredClone(this.currState);
 
-    // Build inputs array for this tick (client only has local player's input)
+    // Gather inputs for this tick (client only has local player's input)
     const inputs: PlayerInput<Infer<I>>[] = [];
     const localInput = this.inputBuffers
       .get(this.playerId)
@@ -304,7 +323,15 @@ export class ClientRuntime<
       inputs.push({ playerId: this.playerId, input: localInput });
     }
 
-    this.tickFn(this.currentTick, this.currState, inputs, this.config);
+    // Apply each input (clientAuth state mutations)
+    // Cast to ApplyInputView - at runtime the underlying state is the same object
+    for (const { playerId, input } of inputs) {
+      this.applyInputFn(playerId, input, this.currState as Parameters<ApplyInputFn<S, Infer<I>, C>>[2], this.config);
+    }
+
+    // Run the tick function (server-authoritative state mutations)
+    // Cast to TickView - at runtime the underlying state is the same object
+    this.tickFn(this.currentTick, this.currState as Parameters<TickFn<S, C>>[1], this.config);
     this.schema.assertValid(this.currState);
 
     // Save state to buffer for rollback/reconciliation
@@ -333,7 +360,8 @@ export class ClientRuntime<
       this.currState,
       alpha
     );
-    this.renderFn(this.playerId, renderState, this.renderContext, this.config);
+    // Cast to RenderView - at runtime the underlying state is the same object
+    this.renderFn(this.playerId, renderState as Parameters<RenderFn<S, RenderContext, C>>[1], this.renderContext, this.config);
   }
 
   /**

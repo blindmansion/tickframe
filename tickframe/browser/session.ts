@@ -1,12 +1,16 @@
 import type { Clock } from "../clock";
 import { DEFAULT_CLOCK } from "../clock";
-import type { FieldType, Infer } from "../schema";
+import type { FieldType, Infer, Schema } from "../schema";
 import type { ClientDefinition, RuntimeOptions } from "../runtime/types";
 import { DEFAULT_RUNTIME_OPTIONS } from "../runtime/types";
 import { createClientRuntime } from "../runtime/factory";
 import type { ClientRuntime } from "../runtime/client";
 import { WebSocketClientTransport } from "./transport";
 import { ClientLoop } from "./loop";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Game Session
@@ -16,7 +20,7 @@ import { ClientLoop } from "./loop";
  * Options for connecting to a game.
  */
 export interface ConnectOptions<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -100,7 +104,7 @@ export interface ConnectOptions<
  * A connected game session bundling transport, runtime, and loop.
  */
 export interface GameSession<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -201,7 +205,7 @@ export interface GameSession<
  * @throws Error if the WebSocket connection fails.
  */
 export async function connectToGame<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext

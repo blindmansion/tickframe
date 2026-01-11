@@ -97,18 +97,6 @@ class NumberField<Tags extends FieldTags = EmptyTags>
     clone._tags = { ...this._tags, renderOnly: true };
     return clone;
   }
-
-  predicted(): NumberField<Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): NumberField<Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
-    return clone;
-  }
 }
 
 export function number(): NumberField<EmptyTags> {
@@ -203,18 +191,6 @@ class StringField<Tags extends FieldTags = EmptyTags>
     clone._tags = { ...this._tags, renderOnly: true };
     return clone;
   }
-
-  predicted(): StringField<Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): StringField<Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
-    return clone;
-  }
 }
 
 export function string(): StringField<EmptyTags> {
@@ -304,18 +280,6 @@ class BooleanField<Tags extends FieldTags = EmptyTags>
   renderOnly(): BooleanField<Tags & { renderOnly: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, renderOnly: true };
-    return clone;
-  }
-
-  predicted(): BooleanField<Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): BooleanField<Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
     return clone;
   }
 }
@@ -424,18 +388,6 @@ class IdField<T, Tags extends FieldTags = EmptyTags>
   renderOnly(): IdField<T, Tags & { renderOnly: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, renderOnly: true };
-    return clone;
-  }
-
-  predicted(): IdField<T, Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): IdField<T, Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
     return clone;
   }
 }
@@ -574,18 +526,6 @@ class IdxField<T, Tags extends FieldTags = EmptyTags>
     clone._tags = { ...this._tags, renderOnly: true };
     return clone;
   }
-
-  predicted(): IdxField<T, Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): IdxField<T, Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
-    return clone;
-  }
 }
 
 /**
@@ -619,3 +559,137 @@ export function idx<S extends import("./schema").Schema<any, any>>(
 
 // Re-export Infer for use in id/idx
 import type { Infer } from "./types";
+
+// =============================================================================
+// OwnerId Field (marks ownership for prediction)
+// =============================================================================
+
+/**
+ * OwnerIdField is a string field that marks ownership of an object.
+ * When an object has an `ownerId()` field, the runtime uses its value
+ * to determine which player "owns" the object for prediction purposes.
+ * 
+ * Ownership implies prediction: the owning player's client predicts this
+ * object's state, while other players interpolate toward server state.
+ * 
+ * Serializes identically to StringField.
+ */
+class OwnerIdField<Tags extends FieldTags = EmptyTags>
+  implements FieldType<string, Tags>
+{
+  readonly _type!: string;
+  readonly _tags: Tags;
+  readonly _kind = "string" as const;
+  readonly size = null; // Variable size
+  _interpolate?: InterpolateFn<string>;
+  _validate?: ValidateFn<string>;
+  _validateMessage?: string;
+
+  constructor() {
+    // Always include isOwnerId tag
+    this._tags = { isOwnerId: true } as Tags;
+  }
+
+  encode(
+    value: string,
+    view: DataView,
+    bytes: Uint8Array,
+    offset: number
+  ): number {
+    const result = textEncoder.encodeInto(value, bytes.subarray(offset + 4));
+    view.setUint32(offset, result.written!, true);
+    return 4 + result.written!;
+  }
+
+  decode(
+    view: DataView,
+    bytes: Uint8Array,
+    offset: number
+  ): { value: string; bytesRead: number } {
+    const len = view.getUint32(offset, true);
+    const strBytes = bytes.subarray(offset + 4, offset + 4 + len);
+    return { value: textDecoder.decode(strBytes), bytesRead: 4 + len };
+  }
+
+  calcSize(value: string): number {
+    return 4 + textEncoder.encode(value).length;
+  }
+
+  validate(value: unknown): value is string {
+    if (typeof value !== "string") {
+      return false;
+    }
+    return this._validate ? this._validate(value) : true;
+  }
+
+  assertValid(value: unknown, path = ""): asserts value is string {
+    if (typeof value !== "string") {
+      throw new ValidationError(path, "string (ownerId)", value);
+    }
+    if (this._validate && !this._validate(value)) {
+      const expected = this._validateMessage ?? "ownerId passing check()";
+      throw new ValidationError(path, expected, value);
+    }
+  }
+
+  interpolate(fn: InterpolateFn<string>): OwnerIdField<Tags> {
+    const clone = Object.create(this);
+    clone._interpolate = fn;
+    return clone;
+  }
+
+  check(fn: ValidateFn<string>, message?: string): OwnerIdField<Tags> {
+    const clone = Object.create(this);
+    clone._validate = fn;
+    clone._validateMessage = message;
+    return clone;
+  }
+
+  // Tag builder methods (isOwnerId is always set)
+  clientAuth(): OwnerIdField<Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): OwnerIdField<Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): OwnerIdField<Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+}
+
+/**
+ * Creates an ownerId field that marks object ownership for prediction.
+ * The value of this field determines which player "owns" the containing object.
+ * 
+ * Ownership implies prediction: the runtime will automatically:
+ * - Predict this object's state for the owning player
+ * - Interpolate this object's state for other players
+ * 
+ * @example
+ * ```ts
+ * const projectileSchema = schema({
+ *   ownerId: ownerId(),  // This projectile is owned by this player
+ *   x: number().interpolate(lerp),
+ *   y: number().interpolate(lerp),
+ * });
+ * 
+ * // In a map:
+ * const gameSchema = schema({
+ *   projectiles: map(projectileSchema),
+ * });
+ * 
+ * // Runtime can query: "Is projectile X owned by player Y?"
+ * // If yes → predict; if no → interpolate
+ * ```
+ */
+export function ownerId(): OwnerIdField<{ isOwnerId: true }> {
+  return new OwnerIdField<{ isOwnerId: true }>();
+}

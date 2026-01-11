@@ -1,4 +1,11 @@
-import type { FieldType, Infer } from "../schema";
+import type {
+  ApplyInputView,
+  FieldType,
+  Infer,
+  RenderView,
+  Schema,
+  TickView,
+} from "../schema";
 
 // =============================================================================
 // Runtime Options (Framework-defined)
@@ -30,6 +37,7 @@ export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = {
 
 /**
  * A player's input for a given tick.
+ * Used internally by the runtime to gather inputs from buffers.
  */
 export interface PlayerInput<I> {
   playerId: string;
@@ -37,48 +45,76 @@ export interface PlayerInput<I> {
 }
 
 /**
- * Tick function called each simulation step.
- * @param tick - The current tick number (0-indexed).
- * @param state - The current game state (mutate in place).
- * @param inputs - Array of player inputs for this tick, sorted by playerId for determinism.
+ * Apply input function called for each player input before the tick.
+ * This is where client-authoritative state (marked with `.clientAuth()`) is updated.
+ *
+ * @param playerId - The ID of the player whose input is being applied.
+ * @param input - The player's input for this tick.
+ * @param state - The game state with ApplyInputView (only clientAuth fields are mutable).
  * @param config - The game configuration (read-only).
  */
-export type TickFn<T, I, C> = (
+export type ApplyInputFn<S extends AnySchema, I, C> = (
+  playerId: string,
+  input: I,
+  state: ApplyInputView<S>,
+  config: C
+) => void;
+
+/**
+ * Tick function called each simulation step, after all inputs have been applied.
+ * This is where server-authoritative game logic runs.
+ *
+ * @param tick - The current tick number (0-indexed).
+ * @param state - The game state with TickView (all fields mutable except clientAuth).
+ * @param config - The game configuration (read-only).
+ */
+export type TickFn<S extends AnySchema, C> = (
   tick: number,
-  state: T,
-  inputs: PlayerInput<I>[],
+  state: TickView<S>,
   config: C
 ) => void;
 
 /**
  * Render function called each frame.
  * @param playerId - The local player's ID.
- * @param state - The interpolated game state (read-only).
+ * @param state - The interpolated game state with RenderView (only renderOnly fields mutable).
  * @param ctx - The rendering context.
  * @param config - The game configuration (read-only).
  */
-export type RenderFn<T, Ctx, C> = (
+export type RenderFn<S extends AnySchema, Ctx, C> = (
   playerId: string,
-  state: T,
+  state: RenderView<S>,
   ctx: Ctx,
   config: C
 ) => void;
 
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
+
 /**
  * Called when a player joins the game.
  * @param playerId - The ID of the joining player.
- * @param state - The current game state (mutate to add player).
+ * @param state - The current game state with TickView (mutate to add player).
  * @param config - The game configuration (read-only).
  */
-export type OnJoinFn<T, C> = (playerId: string, state: T, config: C) => void;
+export type OnJoinFn<S extends AnySchema, C> = (
+  playerId: string,
+  state: TickView<S>,
+  config: C
+) => void;
 
 /**
  * Called when a player leaves the game.
  * @param playerId - The ID of the leaving player.
- * @param state - The current game state (mutate to remove player).
+ * @param state - The current game state with TickView (mutate to remove player).
  * @param config - The game configuration (read-only).
  */
-export type OnLeaveFn<T, C> = (playerId: string, state: T, config: C) => void;
+export type OnLeaveFn<S extends AnySchema, C> = (
+  playerId: string,
+  state: TickView<S>,
+  config: C
+) => void;
 
 // =============================================================================
 // Game Definition
@@ -89,13 +125,13 @@ export type OnLeaveFn<T, C> = (playerId: string, state: T, config: C) => void;
  * This is the complete game definition that can be split into
  * ServerDefinition and ClientDefinition.
  *
- * @typeParam S - The state schema type.
+ * @typeParam S - The state schema type (must be a Schema for view types).
  * @typeParam I - The input schema type.
  * @typeParam C - The config type (plain TypeScript type, no schema required).
  * @typeParam RenderContext - The rendering context type.
  */
 export interface GameDefinition<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -119,24 +155,32 @@ export interface GameDefinition<
   createInitialState: (config: C) => Infer<S>;
 
   /**
-   * The tick function called each simulation step.
+   * Apply a player's input to the game state.
+   * Called for each player input before the tick function.
+   * Only clientAuth fields are mutable in the state view.
    */
-  tick: TickFn<Infer<S>, Infer<I>, C>;
+  applyInput: ApplyInputFn<S, Infer<I>, C>;
+
+  /**
+   * The tick function called each simulation step.
+   * Called after all inputs have been applied.
+   */
+  tick: TickFn<S, C>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext, C>;
+  render: RenderFn<S, RenderContext, C>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>, C>;
+  onJoin: OnJoinFn<S, C>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>, C>;
+  onLeave: OnLeaveFn<S, C>;
 }
 
 // =============================================================================
@@ -147,12 +191,12 @@ export interface GameDefinition<
  * The subset of GameDefinition needed for the server.
  * Contains simulation logic but no rendering.
  *
- * @typeParam S - The state schema type.
+ * @typeParam S - The state schema type (must be a Schema for view types).
  * @typeParam I - The input schema type.
  * @typeParam C - The config type.
  */
 export interface ServerDefinition<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C
 > {
@@ -174,19 +218,26 @@ export interface ServerDefinition<
   createInitialState: (config: C) => Infer<S>;
 
   /**
-   * The tick function called each simulation step.
+   * Apply a player's input to the game state.
+   * Called for each player input before the tick function.
    */
-  tick: TickFn<Infer<S>, Infer<I>, C>;
+  applyInput: ApplyInputFn<S, Infer<I>, C>;
+
+  /**
+   * The tick function called each simulation step.
+   * Called after all inputs have been applied.
+   */
+  tick: TickFn<S, C>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>, C>;
+  onJoin: OnJoinFn<S, C>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>, C>;
+  onLeave: OnLeaveFn<S, C>;
 }
 
 // =============================================================================
@@ -200,13 +251,13 @@ export interface ServerDefinition<
  * The client does not need `createInitialState` because it receives
  * the initial state from the server upon connecting.
  *
- * @typeParam S - The state schema type.
+ * @typeParam S - The state schema type (must be a Schema for view types).
  * @typeParam I - The input schema type.
  * @typeParam C - The config type.
  * @typeParam RenderContext - The rendering context type.
  */
 export interface ClientDefinition<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -222,14 +273,21 @@ export interface ClientDefinition<
   inputSchema: I;
 
   /**
-   * The tick function called each simulation step.
+   * Apply a player's input to the game state.
+   * Called for each player input before the tick function.
    */
-  tick: TickFn<Infer<S>, Infer<I>, C>;
+  applyInput: ApplyInputFn<S, Infer<I>, C>;
+
+  /**
+   * The tick function called each simulation step.
+   * Called after all inputs have been applied.
+   */
+  tick: TickFn<S, C>;
 
   /**
    * The render function called each frame.
    */
-  render: RenderFn<Infer<S>, RenderContext, C>;
+  render: RenderFn<S, RenderContext, C>;
 }
 
 // =============================================================================
@@ -255,11 +313,16 @@ export interface ClientDefinition<
  *   createInitialState(config: Config) {
  *     return { width: config.mapSize, players: new Map() };
  *   },
- *   tick(tick, state, inputs, config) {
- *     // state, inputs, and config are fully typed
+ *   applyInput(playerId, input, state) {
+ *     // state is ApplyInputView - only clientAuth fields are mutable
+ *     const player = state.players.get(playerId);
+ *     if (player) player.lookAngle = input.aimAngle;
+ *   },
+ *   tick(tick, state, config) {
+ *     // state is TickView - all fields mutable except clientAuth
  *   },
  *   render(playerId, state, ctx: CanvasRenderingContext2D, config) {
- *     // state, ctx, and config are fully typed
+ *     // state is RenderView - only renderOnly fields mutable
  *   },
  *   onJoin(playerId, state, config) { ... },
  *   onLeave(playerId, state, config) { ... },
@@ -267,7 +330,7 @@ export interface ClientDefinition<
  * ```
  */
 export function defineGame<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext

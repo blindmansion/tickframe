@@ -133,18 +133,6 @@ export class ArrayField<T, ItemField extends AnyField, Tags extends FieldTags = 
     clone._tags = { ...this._tags, renderOnly: true };
     return clone;
   }
-
-  predicted(): ArrayField<T, ItemField, Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): ArrayField<T, ItemField, Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
-    return clone;
-  }
 }
 
 export function array<F extends AnyField>(
@@ -309,15 +297,28 @@ export class MapField<V, ValueField extends AnyField, Tags extends FieldTags = E
     return clone;
   }
 
-  predicted(): MapField<V, ValueField, Tags & { predicted: true }> {
+  /**
+   * Mark this map as owner-keyed (keys are player/owner IDs).
+   * This tells the runtime that map keys ARE owner IDs, enabling:
+   * - Automatic ownership detection (entry key = owner player ID)
+   * - Per-owner prediction (entries are predicted for the owning player)
+   * - Interpolation for other players' entries
+   * 
+   * Ownership implies prediction: the owning player's client predicts
+   * entries they own, while other players interpolate toward server state.
+   * 
+   * @example
+   * ```ts
+   * const gameSchema = schema({
+   *   players: map(playerSchema).ownerKeyed(),  // Keys are player IDs
+   * });
+   * 
+   * // Runtime knows: players.get("player-1") is owned by "player-1"
+   * ```
+   */
+  ownerKeyed(): MapField<V, ValueField, Tags & { ownerKeyed: true }> {
     const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): MapField<V, ValueField, Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
+    clone._tags = { ...this._tags, ownerKeyed: true };
     return clone;
   }
 }

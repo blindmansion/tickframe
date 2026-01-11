@@ -9,7 +9,7 @@ import {
   number,
   boolean,
   map,
-  id,
+  ownerId,
   lerp,
   lerpAngle,
   type Infer,
@@ -21,9 +21,13 @@ import {
 
 // Note: No `id` field needed - the map key IS the player ID
 export const playerSchema = schema({
-  x: number().interpolate(lerp),
-  y: number().interpolate(lerp),
-  angle: number().interpolate(lerpAngle),
+  // Input-driven fields (modified in applyInput)
+  x: number().interpolate(lerp).clientAuth(),
+  y: number().interpolate(lerp).clientAuth(),
+  angle: number().interpolate(lerpAngle).clientAuth(),
+  wantsToShoot: boolean().clientAuth(), // Shoot intent from input
+
+  // Server-authoritative fields (modified in tick)
   health: number(),
   score: number(),
   alive: boolean(),
@@ -33,9 +37,12 @@ export const playerSchema = schema({
 // Projectile Schema
 // =============================================================================
 
-// Note: No `id` field needed - the map key IS the projectile ID
+// The ownerId() field marks ownership - the runtime knows this object
+// belongs to the player with that ID. Ownership implies prediction:
+// - Owner's client: predicts this projectile
+// - Other clients: interpolate toward server state
 export const projectileSchema = schema({
-  ownerId: id(playerSchema), // Typed reference to a player
+  ownerId: ownerId(), // Marks ownership for prediction
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
@@ -47,8 +54,10 @@ export const projectileSchema = schema({
 // =============================================================================
 
 export const gameSchema = schema({
-  players: map(playerSchema), // Map<string, Player>
-  projectiles: map(projectileSchema), // Map<string, Projectile>
+  // ownerKeyed() tells runtime that map keys ARE player IDs
+  // This enables automatic ownership detection for prediction
+  players: map(playerSchema).ownerKeyed(),
+  projectiles: map(projectileSchema), // Ownership via ownerId() in projectileSchema
   arenaWidth: number(),
   arenaHeight: number(),
 });

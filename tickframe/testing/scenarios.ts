@@ -1,6 +1,10 @@
-import type { FieldType } from "../schema";
+import type { FieldType, Schema } from "../schema";
 import type { NetworkTestHarness, NetworkTestClient } from "./harness";
 import type { NetworkConditions } from "./network";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Test Scenario Helpers
@@ -29,7 +33,7 @@ import type { NetworkConditions } from "./network";
  * @param count - Number of ticks to run
  */
 export function runTicks<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R
@@ -57,7 +61,7 @@ export function runTicks<
  * @returns The connected and ready test client
  */
 export function connectAndSync<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R
@@ -99,7 +103,7 @@ export function connectAndSync<
  * @param fn - The function to run during the partition
  */
 export function withPartition<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R
@@ -162,7 +166,7 @@ export function withPartition<
  * @param fn - The function to run during the spike
  */
 export function withLatencySpike<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R
@@ -219,7 +223,7 @@ export function withLatencySpike<
  * @throws Error if client doesn't become ready within timeout
  */
 export function waitForReady<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R
@@ -255,7 +259,7 @@ export function waitForReady<
  * @param input - The input to send
  */
 export function sendInputAndDeliver<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R
@@ -289,7 +293,7 @@ export function sendInputAndDeliver<
  * @returns The measured RTT in milliseconds
  */
 export function measureRTT<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   R

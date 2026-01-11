@@ -2,12 +2,14 @@
  * Player join/leave handlers for the arena game.
  */
 
+import type { TickView } from "tickframe";
 import type { Config } from "./config";
-import type { GameState, Player } from "./schema";
+import type { Player } from "./schema";
+import { gameSchema } from "./schema";
 
 export function onJoin(
   playerId: string,
-  state: GameState,
+  state: TickView<typeof gameSchema>,
   config: Config
 ): void {
   // Spawn at random position within arena bounds
@@ -15,6 +17,7 @@ export function onJoin(
     x: Math.random() * config.arenaWidth,
     y: Math.random() * config.arenaHeight,
     angle: 0,
+    wantsToShoot: false,
     health: 100,
     score: 0,
     alive: true,
@@ -24,7 +27,7 @@ export function onJoin(
 
 export function onLeave(
   playerId: string,
-  state: GameState,
+  state: TickView<typeof gameSchema>,
   _config: Config
 ): void {
   state.players.delete(playerId);

@@ -1,5 +1,6 @@
 // Types and definitions
 export {
+  type ApplyInputFn,
   type ClientDefinition,
   DEFAULT_RUNTIME_OPTIONS,
   defineGame,

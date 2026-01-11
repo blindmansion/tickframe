@@ -1,49 +1,71 @@
 /**
- * Tick function for the arena game.
- * Handles movement, shooting, collision detection.
+ * Tick and applyInput functions for the arena game.
+ *
+ * applyInput: Handles input-driven state changes (movement, shoot intent)
+ * tick: Handles simulation logic (projectile spawning/physics, collisions)
  */
 
+import type { ApplyInputView, TickView } from "tickframe";
 import type { Config } from "./config";
-import type { GameState, Input, Projectile } from "./schema";
-import type { PlayerInput, Id } from "tickframe";
+import type { Input, Projectile } from "./schema";
+import { gameSchema } from "./schema";
 
 // Counter for generating unique projectile IDs within a tick
 let projectileCounter = 0;
 
+/**
+ * Apply a player's input to the game state.
+ *
+ * This handles input-driven state changes on clientAuth fields:
+ * - Player movement (x, y, angle)
+ * - Shoot intent (wantsToShoot)
+ *
+ * These fields are marked clientAuth in the schema, so they're
+ * mutable here and the runtime handles prediction/reconciliation.
+ */
+export function applyInput(
+  playerId: string,
+  input: Input,
+  state: ApplyInputView<typeof gameSchema>,
+  config: Config
+): void {
+  const player = state.players.get(playerId);
+  if (!player || !player.alive) return;
+
+  // Movement
+  player.x += input.dx * config.playerSpeed;
+  player.y += input.dy * config.playerSpeed;
+  player.angle = input.aimAngle;
+
+  // Clamp to arena bounds
+  player.x = Math.max(0, Math.min(state.arenaWidth, player.x));
+  player.y = Math.max(0, Math.min(state.arenaHeight, player.y));
+
+  // Record shoot intent (tick will spawn the projectile)
+  player.wantsToShoot = input.shoot;
+}
+
+/**
+ * Tick function - processes simulation logic after inputs are applied.
+ *
+ * This handles server-authoritative game logic:
+ * - Projectile spawning (from shoot intent)
+ * - Projectile physics (movement)
+ * - Collision detection
+ * - Health/score/alive updates
+ */
 export function tick(
   currentTick: number,
-  state: GameState,
-  inputs: PlayerInput<Input>[],
+  state: TickView<typeof gameSchema>,
   config: Config
 ): void {
   // Reset projectile counter each tick
   projectileCounter = 0;
 
-  // Process player inputs
-  for (const { playerId, input } of inputs) {
-    const player = state.players.get(playerId);
-    if (!player || !player.alive) continue;
-
-    // Movement
-    player.x += input.dx * config.playerSpeed;
-    player.y += input.dy * config.playerSpeed;
-    player.angle = input.aimAngle;
-
-    // Clamp to arena bounds
-    player.x = Math.max(0, Math.min(state.arenaWidth, player.x));
-    player.y = Math.max(0, Math.min(state.arenaHeight, player.y));
-
-    // Shooting
-    if (input.shoot) {
-      spawnProjectile(
-        currentTick,
-        state,
-        playerId,
-        player.x,
-        player.y,
-        player.angle,
-        config
-      );
+  // Spawn projectiles for players who want to shoot
+  for (const [playerId, player] of state.players) {
+    if (player.wantsToShoot && player.alive) {
+      spawnProjectile(currentTick, state, playerId, player, config);
     }
   }
 
@@ -56,25 +78,23 @@ export function tick(
 
 function spawnProjectile(
   tick: number,
-  state: GameState,
-  ownerId: Id<typeof import("./schema").playerSchema._type>,
-  x: number,
-  y: number,
-  angle: number,
+  state: TickView<typeof gameSchema>,
+  ownerId: string,
+  player: { x: number; y: number; angle: number },
   config: Config
 ): void {
   const projectileId = `proj_${tick}_${projectileCounter++}`;
   const projectile: Projectile = {
-    ownerId,
-    x,
-    y,
-    vx: Math.cos(angle) * config.projectileSpeed,
-    vy: Math.sin(angle) * config.projectileSpeed,
+    ownerId: ownerId, // playerId() field is just a string
+    x: player.x,
+    y: player.y,
+    vx: Math.cos(player.angle) * config.projectileSpeed,
+    vy: Math.sin(player.angle) * config.projectileSpeed,
   };
   state.projectiles.set(projectileId, projectile);
 }
 
-function updateProjectiles(state: GameState): void {
+function updateProjectiles(state: TickView<typeof gameSchema>): void {
   const toRemove: string[] = [];
 
   for (const [id, proj] of state.projectiles) {
@@ -98,7 +118,7 @@ function updateProjectiles(state: GameState): void {
   }
 }
 
-function checkCollisions(state: GameState): void {
+function checkCollisions(state: TickView<typeof gameSchema>): void {
   const hitRadius = 20;
   const toRemove: string[] = [];
 
@@ -118,7 +138,7 @@ function checkCollisions(state: GameState): void {
 
         if (player.health <= 0) {
           player.alive = false;
-          // Award score to shooter (use ref to look up)
+          // Award score to shooter
           const shooter = state.players.get(proj.ownerId);
           if (shooter) shooter.score += 1;
         }

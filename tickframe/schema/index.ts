@@ -16,7 +16,7 @@ export {
 export { boolean, number, string } from "./fields";
 
 // Typed reference fields
-export { id, idx, type Id, type Idx } from "./fields";
+export { id, idx, ownerId, type Id, type Idx } from "./fields";
 
 // Container fields
 export { array, map, nested } from "./containers";

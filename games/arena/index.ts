@@ -16,7 +16,7 @@ export type { Config } from "./config";
 
 // Import game logic
 import { createInitialState } from "./init";
-import { tick } from "./tick";
+import { applyInput, tick } from "./tick";
 import { onJoin, onLeave } from "./players";
 import { render } from "./render";
 
@@ -29,6 +29,7 @@ export const arenaGame = defineGame({
   inputSchema,
 
   createInitialState,
+  applyInput,
   tick,
   render,
   onJoin,

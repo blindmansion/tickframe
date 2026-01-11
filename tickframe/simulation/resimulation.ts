@@ -1,6 +1,10 @@
 import type { InputBuffer } from "../buffers";
-import type { FieldType } from "../schema";
-import type { PlayerInput, TickFn } from "../runtime/types";
+import type { FieldType, Schema, ApplyInputView, TickView } from "../schema";
+import type { ApplyInputFn, PlayerInput, TickFn } from "../runtime/types";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Input Gathering
@@ -40,16 +44,21 @@ export function gatherInputs<I>(
 /**
  * Options for the resimulate function.
  */
-export interface ResimulateOptions<S, I, C> {
+export interface ResimulateOptions<S extends AnySchema, I, C> {
+  /**
+   * The apply input function to apply each player's input.
+   */
+  applyInputFn: ApplyInputFn<S, I, C>;
+
   /**
    * The tick function to run each step.
    */
-  tickFn: TickFn<S, I, C>;
+  tickFn: TickFn<S, C>;
 
   /**
    * The state schema (for validation after each tick).
    */
-  schema: FieldType<S>;
+  schema: S;
 
   /**
    * Input buffers to gather inputs from.
@@ -58,7 +67,7 @@ export interface ResimulateOptions<S, I, C> {
   inputBuffers: Map<string, InputBuffer<I>>;
 
   /**
-   * The game configuration (passed to tickFn).
+   * The game configuration (passed to tick and applyInput functions).
    */
   config: C;
 
@@ -66,7 +75,7 @@ export interface ResimulateOptions<S, I, C> {
    * The state to simulate from.
    * **Warning**: This state is mutated in place.
    */
-  state: S;
+  state: S["_type"];
 
   /**
    * The tick to start simulating from (inclusive).
@@ -86,7 +95,7 @@ export interface ResimulateOptions<S, I, C> {
    * @param tick - The tick that just completed
    * @param state - The state after this tick (same reference as options.state)
    */
-  onTick?: (tick: number, state: S) => void;
+  onTick?: (tick: number, state: S["_type"]) => void;
 }
 
 /**
@@ -114,6 +123,7 @@ export interface ResimulateResult {
  * // Reconciliation: replay from server tick to current tick
  * const serverState = stateBuffer.load(serverTick);
  * resimulate({
+ *   applyInputFn: game.applyInput,
  *   tickFn: game.tick,
  *   schema: game.schema,
  *   inputBuffers: myInputBuffers,
@@ -129,10 +139,10 @@ export interface ResimulateResult {
  * @returns Result containing the number of ticks simulated
  * @throws {ValidationError} If any tick produces invalid state
  */
-export function resimulate<S, I, C>(
+export function resimulate<S extends AnySchema, I, C>(
   options: ResimulateOptions<S, I, C>
 ): ResimulateResult {
-  const { tickFn, inputBuffers, config, state, fromTick, toTick, onTick } =
+  const { applyInputFn, tickFn, inputBuffers, config, state, fromTick, toTick, onTick } =
     options;
 
   let ticksSimulated = 0;
@@ -141,8 +151,15 @@ export function resimulate<S, I, C>(
     // Gather inputs for this tick from all buffers
     const inputs = gatherInputs(inputBuffers, tick);
 
-    // Run the tick function (mutates state)
-    tickFn(tick, state, inputs, config);
+    // Apply each input (clientAuth state mutations)
+    // Cast to ApplyInputView - at runtime the underlying state is the same object
+    for (const { playerId, input } of inputs) {
+      applyInputFn(playerId, input, state as ApplyInputView<S>, config);
+    }
+
+    // Run the tick function (server-authoritative state mutations)
+    // Cast to TickView - at runtime the underlying state is the same object
+    tickFn(tick, state as TickView<S>, config);
 
     // Validate state after tick
     options.schema.assertValid(state);

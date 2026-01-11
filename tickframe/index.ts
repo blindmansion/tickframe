@@ -7,17 +7,21 @@ export {
   map,
   nested,
   number,
+  ownerId,
   schema,
   Schema,
   string,
   ValidationError,
 } from "./schema";
 export type {
+  ApplyInputView,
   FieldType,
   Id,
   Idx,
   Infer,
   InterpolateFn,
+  RenderView,
+  TickView,
   ValidateFn,
 } from "./schema";
 
@@ -48,6 +52,7 @@ export type { ClientTransport, ServerTransport } from "./network";
 
 // Types and Definitions
 export type {
+  ApplyInputFn,
   ClientDefinition,
   GameDefinition,
   OnJoinFn,

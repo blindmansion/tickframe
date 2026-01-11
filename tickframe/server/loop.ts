@@ -1,7 +1,11 @@
 import type { Clock } from "../clock";
 import { DEFAULT_CLOCK } from "../clock";
-import type { FieldType } from "../schema";
+import type { FieldType, Schema } from "../schema";
 import type { ServerRuntime } from "../runtime/server";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Server Loop
@@ -11,7 +15,7 @@ import type { ServerRuntime } from "../runtime/server";
  * Configuration options for ServerLoop.
  */
 export interface ServerLoopOptions<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C
 > {
@@ -63,7 +67,7 @@ export interface ServerLoopOptions<
  * ```
  */
 export class ServerLoop<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C
 > {

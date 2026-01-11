@@ -7,7 +7,15 @@
  * - playerGame: Game with player join/leave and per-player state
  */
 
-import { schema, number, string, array } from "tickframe";
+import {
+  schema,
+  number,
+  string,
+  array,
+  type ApplyInputView,
+  type TickView,
+  type RenderView,
+} from "tickframe";
 
 // =============================================================================
 // Test Render Context
@@ -43,14 +51,38 @@ export const minimalGame = {
   schema: minimalGameSchema,
   inputSchema: minimalInputSchema,
   createInitialState: (): MinimalState => ({ tick: 0 }),
-  tick: (tick: number, state: MinimalState) => {
+  applyInput: (
+    _playerId: string,
+    _input: MinimalInput,
+    _state: ApplyInputView<typeof minimalGameSchema>,
+    _config: MinimalConfig
+  ) => {
+    // No inputs to apply
+  },
+  tick: (
+    tick: number,
+    state: TickView<typeof minimalGameSchema>,
+    _config: MinimalConfig
+  ) => {
     state.tick = tick;
   },
-  render: (_playerId: string, state: MinimalState, ctx: TestRenderContext) => {
+  render: (
+    _playerId: string,
+    state: RenderView<typeof minimalGameSchema>,
+    ctx: TestRenderContext
+  ) => {
     ctx.display("state", state);
   },
-  onJoin: () => {},
-  onLeave: () => {},
+  onJoin: (
+    _playerId: string,
+    _state: TickView<typeof minimalGameSchema>,
+    _config: MinimalConfig
+  ) => {},
+  onLeave: (
+    _playerId: string,
+    _state: TickView<typeof minimalGameSchema>,
+    _config: MinimalConfig
+  ) => {},
 };
 
 // =============================================================================
@@ -74,29 +106,50 @@ export type InputGameState = typeof inputGameSchema._type;
 export type InputGameInput = typeof inputInputSchema._type;
 export type InputGameConfig = Record<string, never>;
 
+// Store pending increments from applyInput
+const pendingIncrements: number[] = [];
+
 export const inputGame = {
   schema: inputGameSchema,
   inputSchema: inputInputSchema,
   createInitialState: (): InputGameState => ({ tick: 0, value: 0 }),
+  applyInput: (
+    _playerId: string,
+    input: InputGameInput,
+    _state: ApplyInputView<typeof inputGameSchema>,
+    _config: InputGameConfig
+  ) => {
+    // Record increment for processing in tick
+    pendingIncrements.push(input.increment);
+  },
   tick: (
     tick: number,
-    state: InputGameState,
-    inputs: { playerId: string; input: InputGameInput }[]
+    state: TickView<typeof inputGameSchema>,
+    _config: InputGameConfig
   ) => {
     state.tick = tick;
-    for (const { input } of inputs) {
-      state.value += input.increment;
+    for (const increment of pendingIncrements) {
+      state.value += increment;
     }
+    pendingIncrements.length = 0;
   },
   render: (
     _playerId: string,
-    state: InputGameState,
+    state: RenderView<typeof inputGameSchema>,
     ctx: TestRenderContext
   ) => {
     ctx.display("state", state);
   },
-  onJoin: () => {},
-  onLeave: () => {},
+  onJoin: (
+    _playerId: string,
+    _state: TickView<typeof inputGameSchema>,
+    _config: InputGameConfig
+  ) => {},
+  onLeave: (
+    _playerId: string,
+    _state: TickView<typeof inputGameSchema>,
+    _config: InputGameConfig
+  ) => {},
 };
 
 // =============================================================================
@@ -126,26 +179,39 @@ export type PlayerGameState = typeof playerGameSchema._type;
 export type PlayerGameInput = typeof playerInputSchema._type;
 export type PlayerGameConfig = Record<string, never>;
 
+// Store pending movements from applyInput
+const pendingMovements: Array<{ playerId: string; dx: number }> = [];
+
 export const playerGame = {
   schema: playerGameSchema,
   inputSchema: playerInputSchema,
   createInitialState: (): PlayerGameState => ({ tick: 0, players: [] }),
+  applyInput: (
+    playerId: string,
+    input: PlayerGameInput,
+    _state: ApplyInputView<typeof playerGameSchema>,
+    _config: PlayerGameConfig
+  ) => {
+    // Record movement for processing in tick
+    pendingMovements.push({ playerId, dx: input.dx });
+  },
   tick: (
     tick: number,
-    state: PlayerGameState,
-    inputs: { playerId: string; input: PlayerGameInput }[]
+    state: TickView<typeof playerGameSchema>,
+    _config: PlayerGameConfig
   ) => {
     state.tick = tick;
-    for (const { playerId, input } of inputs) {
+    for (const { playerId, dx } of pendingMovements) {
       const player = state.players.find((p) => p.id === playerId);
       if (player) {
-        player.x += input.dx;
+        player.x += dx;
       }
     }
+    pendingMovements.length = 0;
   },
   render: (
     _playerId: string,
-    state: PlayerGameState,
+    state: RenderView<typeof playerGameSchema>,
     ctx: TestRenderContext<{ tick: number; playerCount: number }>
   ) => {
     ctx.display("frame", {
@@ -153,10 +219,18 @@ export const playerGame = {
       playerCount: state.players.length,
     });
   },
-  onJoin: (playerId: string, state: PlayerGameState) => {
+  onJoin: (
+    playerId: string,
+    state: TickView<typeof playerGameSchema>,
+    _config: PlayerGameConfig
+  ) => {
     state.players.push({ id: playerId, x: 0 });
   },
-  onLeave: (playerId: string, state: PlayerGameState) => {
+  onLeave: (
+    playerId: string,
+    state: TickView<typeof playerGameSchema>,
+    _config: PlayerGameConfig
+  ) => {
     const idx = state.players.findIndex((p) => p.id === playerId);
     if (idx !== -1) state.players.splice(idx, 1);
   },
@@ -184,24 +258,48 @@ export const resimInputSchema = schema({
 export type ResimState = typeof resimGameSchema._type;
 export type ResimInput = typeof resimInputSchema._type;
 
+// Store pending movements for resimulation game
+const resimPendingMovements: Array<{ dx: number; dy: number }> = [];
+
 export const resimGame = {
   schema: resimGameSchema,
   inputSchema: resimInputSchema,
   createInitialState: (): ResimState => ({ x: 0, y: 0, tickCount: 0 }),
+  applyInput: (
+    _playerId: string,
+    input: ResimInput,
+    _state: ApplyInputView<typeof resimGameSchema>,
+    _config: Record<string, never>
+  ) => {
+    resimPendingMovements.push({ dx: input.dx, dy: input.dy });
+  },
   tick: (
     _tick: number,
-    state: ResimState,
-    inputs: { playerId: string; input: ResimInput }[]
+    state: TickView<typeof resimGameSchema>,
+    _config: Record<string, never>
   ) => {
-    for (const { input } of inputs) {
-      state.x += input.dx;
-      state.y += input.dy;
+    for (const { dx, dy } of resimPendingMovements) {
+      state.x += dx;
+      state.y += dy;
     }
+    resimPendingMovements.length = 0;
     state.tickCount++;
   },
-  render: (_playerId: string, state: ResimState, ctx: TestRenderContext) => {
+  render: (
+    _playerId: string,
+    state: RenderView<typeof resimGameSchema>,
+    ctx: TestRenderContext
+  ) => {
     ctx.display("state", state);
   },
-  onJoin: () => {},
-  onLeave: () => {},
+  onJoin: (
+    _playerId: string,
+    _state: TickView<typeof resimGameSchema>,
+    _config: Record<string, never>
+  ) => {},
+  onLeave: (
+    _playerId: string,
+    _state: TickView<typeof resimGameSchema>,
+    _config: Record<string, never>
+  ) => {},
 };

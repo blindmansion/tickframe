@@ -26,14 +26,14 @@ import {
 
 const playerSchema = schema({
   // Normal state - server authoritative, synced to clients
-  x: number().interpolated(),
-  y: number().interpolated(),
+  x: number(),
+  y: number(),
   health: number(),
   name: string(),
   isAlive: boolean(),
 
   // Client authoritative - only the owning client can modify
-  lookAngle: number().clientAuth().predicted(),
+  lookAngle: number().clientAuth(),
   inputSequence: number().clientAuth(),
 
   // Render only - local animation state, not synced
@@ -54,18 +54,12 @@ type Player = Infer<typeof playerSchema>;
 
 // Check that tags are preserved on individual fields
 type XTags = InferTags<(typeof playerSchema)["_fields"]["x"]>;
-// Should be: { interpolated: true }
+// Should be: {} (no tags)
 
 type LookAngleTags = InferTags<(typeof playerSchema)["_fields"]["lookAngle"]>;
-// Should be: { clientAuth: true, predicted: true }
+// Should be: { clientAuth: true }
 
 // HasTag helper
-type XIsInterpolated = HasTag<
-  (typeof playerSchema)["_fields"]["x"],
-  "interpolated"
->;
-// Should be: true
-
 type XIsSecret = HasTag<(typeof playerSchema)["_fields"]["x"], "secret">;
 // Should be: false
 
@@ -170,8 +164,8 @@ function renderPlayer(player: PlayerRender, dt: number) {
 // =============================================================================
 
 const positionSchema = schema({
-  x: number().interpolated(),
-  y: number().interpolated(),
+  x: number(),
+  y: number(),
 });
 
 const projectileSchema = schema({
@@ -284,41 +278,33 @@ function renderGame(state: GameRender) {
 
 const complexFieldSchema = schema({
   // A field can have multiple tags
-  predictedPosition: number().clientAuth().predicted().interpolated(),
+  position: number().clientAuth().secret(),
 });
 
 type ComplexTags = InferTags<
-  (typeof complexFieldSchema)["_fields"]["predictedPosition"]
+  (typeof complexFieldSchema)["_fields"]["position"]
 >;
-// Should be: { clientAuth: true, predicted: true, interpolated: true }
+// Should be: { clientAuth: true, secret: true }
 
 // Verify the tags are present
 type HasClientAuth = HasTag<
-  (typeof complexFieldSchema)["_fields"]["predictedPosition"],
+  (typeof complexFieldSchema)["_fields"]["position"],
   "clientAuth"
 >;
-type HasPredicted = HasTag<
-  (typeof complexFieldSchema)["_fields"]["predictedPosition"],
-  "predicted"
->;
-type HasInterpolated = HasTag<
-  (typeof complexFieldSchema)["_fields"]["predictedPosition"],
-  "interpolated"
+type HasSecretTag = HasTag<
+  (typeof complexFieldSchema)["_fields"]["position"],
+  "secret"
 >;
 
 // All should be true
 const _checkClientAuth: HasClientAuth = true;
-const _checkPredicted: HasPredicted = true;
-const _checkInterpolated: HasInterpolated = true;
+const _checkSecret: HasSecretTag = true;
 
 // =============================================================================
 // 9. Runtime Tag Queries
 // =============================================================================
 
 // The schema exposes runtime methods for querying tags
-const interpolatedFields = playerSchema.getFieldsByTag("interpolated");
-console.log("Interpolated fields:", interpolatedFields); // ["x", "y"]
-
 const clientAuthFields = playerSchema.getFieldsByTag("clientAuth");
 console.log("Client auth fields:", clientAuthFields); // ["inputSequence", "lookAngle"]
 
@@ -329,10 +315,10 @@ const renderOnlyFields = playerSchema.getFieldsByTag("renderOnly");
 console.log("RenderOnly fields:", renderOnlyFields); // ["animFrame", "walkCycle"]
 
 const xTags = playerSchema.getFieldTags("x");
-console.log("X field tags:", xTags); // { interpolated: true }
+console.log("X field tags:", xTags); // {}
 
 const lookAngleTags = playerSchema.getFieldTags("lookAngle");
-console.log("LookAngle field tags:", lookAngleTags); // { clientAuth: true, predicted: true }
+console.log("LookAngle field tags:", lookAngleTags); // { clientAuth: true }
 
 // =============================================================================
 // 10. Type-Level Verification (compile-time checks)

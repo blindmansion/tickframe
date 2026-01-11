@@ -9,15 +9,20 @@ import {
   writePingPong,
   readPingPongTimestamp,
 } from "../network/messages";
-import type { FieldType, Infer } from "../schema";
+import type { FieldType, Infer, Schema } from "../schema";
 import type { ServerTransport } from "../network/transport";
 import type {
+  ApplyInputFn,
   OnJoinFn,
   OnLeaveFn,
   PlayerInput,
   RuntimeOptions,
   TickFn,
 } from "./types";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Server Runtime
@@ -27,7 +32,7 @@ import type {
  * ServerRuntime configuration options.
  */
 export interface ServerRuntimeOptions<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C
 > {
@@ -52,19 +57,26 @@ export interface ServerRuntimeOptions<
   initialState: Infer<S>;
 
   /**
-   * The tick function called each simulation step.
+   * Apply a player's input to the game state.
+   * Called for each player input before the tick function.
    */
-  tick: TickFn<Infer<S>, Infer<I>, C>;
+  applyInput: ApplyInputFn<S, Infer<I>, C>;
+
+  /**
+   * The tick function called each simulation step.
+   * Called after all inputs have been applied.
+   */
+  tick: TickFn<S, C>;
 
   /**
    * Called when a player joins the game.
    */
-  onJoin: OnJoinFn<Infer<S>, C>;
+  onJoin: OnJoinFn<S, C>;
 
   /**
    * Called when a player leaves the game.
    */
-  onLeave: OnLeaveFn<Infer<S>, C>;
+  onLeave: OnLeaveFn<S, C>;
 
   /**
    * The transport for network communication.
@@ -81,7 +93,7 @@ export interface ServerRuntimeOptions<
  * The ServerRuntime orchestrates the game loop and network communication.
  */
 export class ServerRuntime<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C
 > {
@@ -89,9 +101,10 @@ export class ServerRuntime<
   private readonly inputSchema: I;
   private readonly config: C;
   private readonly options: RuntimeOptions;
-  private readonly tickFn: TickFn<Infer<S>, Infer<I>, C>;
-  private readonly onJoinFn: OnJoinFn<Infer<S>, C>;
-  private readonly onLeaveFn: OnLeaveFn<Infer<S>, C>;
+  private readonly applyInputFn: ApplyInputFn<S, Infer<I>, C>;
+  private readonly tickFn: TickFn<S, C>;
+  private readonly onJoinFn: OnJoinFn<S, C>;
+  private readonly onLeaveFn: OnLeaveFn<S, C>;
   private readonly transport: ServerTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
@@ -114,6 +127,7 @@ export class ServerRuntime<
     this.options = opts.options;
     this.schema.assertValid(opts.initialState);
     this.state = opts.initialState;
+    this.applyInputFn = opts.applyInput;
     this.tickFn = opts.tick;
     this.onJoinFn = opts.onJoin;
     this.onLeaveFn = opts.onLeave;
@@ -271,7 +285,7 @@ export class ServerRuntime<
 
   /**
    * Advance the simulation by one tick.
-   * Processes pending joins and leaves (sorted) before running the tick function.
+   * Processes pending joins and leaves (sorted), then applies inputs, then runs the tick function.
    * Broadcasts the updated state to all players.
    * @throws {ValidationError} If the tick function produces invalid state.
    */
@@ -280,7 +294,8 @@ export class ServerRuntime<
     if (this.pendingJoins.length > 0) {
       this.pendingJoins.sort();
       for (const playerId of this.pendingJoins) {
-        this.onJoinFn(playerId, this.state, this.config);
+        // Cast to TickView - at runtime the underlying state is the same object
+        this.onJoinFn(playerId, this.state as Parameters<OnJoinFn<S, C>>[1], this.config);
       }
       this.pendingJoins = [];
     }
@@ -289,12 +304,13 @@ export class ServerRuntime<
     if (this.pendingLeaves.length > 0) {
       this.pendingLeaves.sort();
       for (const playerId of this.pendingLeaves) {
-        this.onLeaveFn(playerId, this.state, this.config);
+        // Cast to TickView - at runtime the underlying state is the same object
+        this.onLeaveFn(playerId, this.state as Parameters<OnLeaveFn<S, C>>[1], this.config);
       }
       this.pendingLeaves = [];
     }
 
-    // Build inputs array for this tick, sorted by playerId for determinism
+    // Gather inputs for this tick, sorted by playerId for determinism
     const inputs: PlayerInput<Infer<I>>[] = [];
     for (const [playerId, buffer] of this.inputBuffers) {
       const input = buffer.get(this.currentTick);
@@ -304,7 +320,15 @@ export class ServerRuntime<
     }
     inputs.sort((a, b) => a.playerId.localeCompare(b.playerId));
 
-    this.tickFn(this.currentTick, this.state, inputs, this.config);
+    // Apply each input (clientAuth state mutations)
+    // Cast to ApplyInputView - at runtime the underlying state is the same object
+    for (const { playerId, input } of inputs) {
+      this.applyInputFn(playerId, input, this.state as Parameters<ApplyInputFn<S, Infer<I>, C>>[2], this.config);
+    }
+
+    // Run the tick function (server-authoritative state mutations)
+    // Cast to TickView - at runtime the underlying state is the same object
+    this.tickFn(this.currentTick, this.state as Parameters<TickFn<S, C>>[1], this.config);
     this.schema.assertValid(this.state);
 
     // Broadcast state to all players

@@ -1,8 +1,12 @@
 import type { Clock } from "../clock";
 import { DEFAULT_CLOCK } from "../clock";
-import type { FieldType, Infer } from "../schema";
+import type { FieldType, Infer, Schema } from "../schema";
 import type { ClientRuntime } from "../runtime/client";
 import { TickSynchronizer } from "../network/sync";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Client Loop
@@ -12,7 +16,7 @@ import { TickSynchronizer } from "../network/sync";
  * Configuration options for ClientLoop.
  */
 export interface ClientLoopOptions<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -88,7 +92,7 @@ export interface ClientLoopOptions<
  * ```
  */
 export class ClientLoop<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext

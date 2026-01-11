@@ -3,12 +3,13 @@
  * Draws the game state to a canvas.
  */
 
+import type { RenderView } from "tickframe";
 import type { Config } from "./config";
-import type { GameState } from "./schema";
+import { gameSchema } from "./schema";
 
 export function render(
   playerId: string,
-  state: GameState,
+  state: RenderView<typeof gameSchema>,
   ctx: CanvasRenderingContext2D,
   config: Config
 ): void {
@@ -63,8 +64,8 @@ export function render(
   ctx.fillStyle = "#eeeeee";
   ctx.font = "14px monospace";
   let y = 20;
-  for (const [playerId, player] of state.players) {
-    ctx.fillText(`${playerId}: ${player.score}`, 10, y);
+  for (const [id, player] of state.players) {
+    ctx.fillText(`${id}: ${player.score}`, 10, y);
     y += 18;
   }
 }

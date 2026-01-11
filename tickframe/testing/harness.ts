@@ -1,4 +1,4 @@
-import type { FieldType } from "../schema";
+import type { FieldType, Schema } from "../schema";
 import {
   createClientRuntime,
   createServerRuntime,
@@ -15,6 +15,10 @@ import {
 } from "../runtime/types";
 import { ManualClock } from "../clock";
 import { NetworkSimulator, INSTANT, type NetworkConditions } from "./network";
+
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
 
 // =============================================================================
 // Test Harness Selection Guide
@@ -199,7 +203,7 @@ class MockServerTransport implements ServerTransport {
  * Used by both createTestHarness and createNetworkHarness to avoid duplication.
  */
 function createTestClient<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -240,7 +244,7 @@ function createTestClient<
  * A test client bundled with its runtime and render output.
  */
 export interface TestClient<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -259,7 +263,7 @@ export interface TestClient<
  * Result of creating a test harness.
  */
 export interface TestHarness<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -339,7 +343,7 @@ export interface TestHarness<
  * @returns Test harness with server and dynamic client management
  */
 export function createTestHarness<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -542,7 +546,7 @@ class SimulatedServerTransport implements ServerTransport {
  * Options for creating a network test harness.
  */
 export interface NetworkTestHarnessOptions<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -570,7 +574,7 @@ export interface NetworkTestHarnessOptions<
  * Extended test client with network controls.
  */
 export interface NetworkTestClient<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -592,7 +596,7 @@ export interface NetworkTestClient<
  * A test harness with network simulation capabilities.
  */
 export interface NetworkTestHarness<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult
@@ -689,7 +693,7 @@ export interface NetworkTestHarness<
  * ```
  */
 export function createNetworkHarness<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderResult

@@ -175,18 +175,6 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
     return clone;
   }
 
-  predicted(): Schema<S, Tags & { predicted: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, predicted: true };
-    return clone;
-  }
-
-  interpolated(): Schema<S, Tags & { interpolated: true }> {
-    const clone = Object.create(this);
-    clone._tags = { ...this._tags, interpolated: true };
-    return clone;
-  }
-
   /** Get a field schema by key (for interpolation walking) */
   getField(key: string): AnyField | undefined {
     return this._fields[key];
@@ -408,7 +396,7 @@ type TickViewReadonlyKeys<S extends AnySchema> = {
  * @example
  * ```ts
  * const playerSchema = schema({
- *   x: number().interpolated(),
+ *   x: number().interpolate(lerp),
  *   health: number(),
  *   lookAngle: number().clientAuth(),  // readonly in tick
  *   animFrame: number().renderOnly(),  // excluded
@@ -454,7 +442,7 @@ type ApplyInputViewReadonlyKeys<S extends AnySchema> = {
  * @example
  * ```ts
  * const playerSchema = schema({
- *   x: number().interpolated(),        // readonly
+ *   x: number().interpolate(lerp),      // readonly
  *   health: number(),                   // readonly
  *   lookAngle: number().clientAuth(),   // mutable
  * });
@@ -502,7 +490,7 @@ type RenderViewReadonlyKeys<S extends AnySchema> = {
  * @example
  * ```ts
  * const playerSchema = schema({
- *   x: number().interpolated(),        // readonly
+ *   x: number().interpolate(lerp),      // readonly
  *   health: number(),                   // readonly
  *   animFrame: number().renderOnly(),   // mutable
  * });

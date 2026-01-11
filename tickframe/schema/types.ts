@@ -8,15 +8,21 @@
  * - `clientAuth`: Client is authoritative - server cannot modify in tick
  * - `secret`: Server-only, never synced to clients
  * - `renderOnly`: Only visible/mutable in render loop, not synced
- * - `predicted`: Client predicts this field (for client-side prediction)
- * - `interpolated`: Smooth interpolation between snapshots
+ * - `ownerKeyed`: Map keys are player IDs (for ownership/prediction)
+ * - `isOwnerId`: This field holds a player ID for ownership tracking
+ *
+ * Ownership implies prediction: objects with an `ownerId()` field or inside
+ * an `.ownerKeyed()` map are predicted for the owning player, interpolated for others.
+ * 
+ * Interpolation is the default behavior for non-owned state. Use `.interpolate(fn)`
+ * on fields to customize how interpolation is performed.
  */
 export type FieldTags = {
   clientAuth?: true;
   secret?: true;
   renderOnly?: true;
-  predicted?: true;
-  interpolated?: true;
+  ownerKeyed?: true;
+  isOwnerId?: true;
 };
 
 /** Empty tags - the default for untagged fields */
@@ -120,16 +126,6 @@ export type FieldType<T, Tags extends FieldTags = EmptyTags> = {
    * This field is only visible/mutable in the render loop, not synced over network.
    */
   renderOnly(): FieldType<T, Tags & { renderOnly: true }>;
-  /**
-   * Mark this field as predicted.
-   * Client will predict this field's value during client-side prediction.
-   */
-  predicted(): FieldType<T, Tags & { predicted: true }>;
-  /**
-   * Mark this field for automatic interpolation.
-   * The runtime will interpolate this field between snapshots for smooth rendering.
-   */
-  interpolated(): FieldType<T, Tags & { interpolated: true }>;
 };
 
 // =============================================================================

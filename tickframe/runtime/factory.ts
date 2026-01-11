@@ -1,4 +1,4 @@
-import type { FieldType, Infer } from "../schema";
+import type { FieldType, Infer, Schema } from "../schema";
 import { ClientRuntime } from "./client";
 import { ServerRuntime } from "./server";
 import type { ClientTransport, ServerTransport } from "../network/transport";
@@ -9,6 +9,10 @@ import type {
   ServerDefinition,
 } from "./types";
 
+// Schema type alias for constraints
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnySchema = Schema<any, any>;
+
 // =============================================================================
 // Definition Extraction
 // =============================================================================
@@ -17,7 +21,7 @@ import type {
  * Extract the ServerDefinition from a GameDefinition.
  */
 export function toServerDefinition<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -26,6 +30,7 @@ export function toServerDefinition<
     schema: game.schema,
     inputSchema: game.inputSchema,
     createInitialState: game.createInitialState,
+    applyInput: game.applyInput,
     tick: game.tick,
     onJoin: game.onJoin,
     onLeave: game.onLeave,
@@ -38,7 +43,7 @@ export function toServerDefinition<
  * the initial state from the server.
  */
 export function toClientDefinition<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -48,6 +53,7 @@ export function toClientDefinition<
   return {
     schema: game.schema,
     inputSchema: game.inputSchema,
+    applyInput: game.applyInput,
     tick: game.tick,
     render: game.render,
   };
@@ -64,7 +70,7 @@ export function toClientDefinition<
  * authoritative game simulation.
  */
 export function createServerRuntime<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C
 >(
@@ -79,6 +85,7 @@ export function createServerRuntime<
     inputSchema: definition.inputSchema,
     config,
     initialState,
+    applyInput: definition.applyInput,
     tick: definition.tick,
     onJoin: definition.onJoin,
     onLeave: definition.onLeave,
@@ -96,7 +103,7 @@ export function createServerRuntime<
  * Config should be obtained from the platform (via HTTP) before connecting.
  */
 export function createClientRuntime<
-  S extends FieldType<unknown>,
+  S extends AnySchema,
   I extends FieldType<unknown>,
   C,
   RenderContext
@@ -112,6 +119,7 @@ export function createClientRuntime<
     schema: definition.schema,
     inputSchema: definition.inputSchema,
     config,
+    applyInput: definition.applyInput,
     tick: definition.tick,
     render: definition.render,
     playerId,
