@@ -325,35 +325,36 @@ export function boolean(): BooleanField<EmptyTags> {
 }
 
 // =============================================================================
-// Ref Field (typed reference to an entity)
+// Id Field (typed string reference to an entity in a Map)
 // =============================================================================
 
 /**
- * A branded string type that indicates a reference to an entity of type T.
+ * A branded string type that indicates an ID referencing an entity of type T.
  * At runtime this is just a string (the entity's ID), but TypeScript
  * carries the type information for better tooling and documentation.
+ * Use with Map-based entity storage.
  */
-export type Ref<T> = string & { readonly __refTarget?: T };
+export type Id<T> = string & { readonly __idTarget?: T };
 
 /**
- * RefField is a string field that carries type information about what
+ * IdField is a string field that carries type information about what
  * entity type it references. Serializes identically to StringField.
  */
-class RefField<T, Tags extends FieldTags = EmptyTags>
-  implements FieldType<Ref<T>, Tags>
+class IdField<T, Tags extends FieldTags = EmptyTags>
+  implements FieldType<Id<T>, Tags>
 {
-  readonly _type!: Ref<T>;
+  readonly _type!: Id<T>;
   readonly _tags: Tags = {} as Tags;
   readonly _kind = "string" as const; // Same as string for interpolation
   readonly size = null; // Variable size
-  readonly _refTarget!: T; // Phantom type for the referenced entity type
-  _interpolate?: InterpolateFn<Ref<T>>;
-  _validate?: ValidateFn<Ref<T>>;
+  readonly _idTarget!: T; // Phantom type for the referenced entity type
+  _interpolate?: InterpolateFn<Id<T>>;
+  _validate?: ValidateFn<Id<T>>;
   _validateMessage?: string;
 
   // Delegate to string encoding/decoding
   encode(
-    value: Ref<T>,
+    value: Id<T>,
     view: DataView,
     bytes: Uint8Array,
     offset: number
@@ -367,40 +368,40 @@ class RefField<T, Tags extends FieldTags = EmptyTags>
     view: DataView,
     bytes: Uint8Array,
     offset: number
-  ): { value: Ref<T>; bytesRead: number } {
+  ): { value: Id<T>; bytesRead: number } {
     const len = view.getUint32(offset, true);
     const strBytes = bytes.subarray(offset + 4, offset + 4 + len);
-    return { value: textDecoder.decode(strBytes) as Ref<T>, bytesRead: 4 + len };
+    return { value: textDecoder.decode(strBytes) as Id<T>, bytesRead: 4 + len };
   }
 
-  calcSize(value: Ref<T>): number {
+  calcSize(value: Id<T>): number {
     return 4 + textEncoder.encode(value).length;
   }
 
-  validate(value: unknown): value is Ref<T> {
+  validate(value: unknown): value is Id<T> {
     if (typeof value !== "string") {
       return false;
     }
-    return this._validate ? this._validate(value as Ref<T>) : true;
+    return this._validate ? this._validate(value as Id<T>) : true;
   }
 
-  assertValid(value: unknown, path = ""): asserts value is Ref<T> {
+  assertValid(value: unknown, path = ""): asserts value is Id<T> {
     if (typeof value !== "string") {
-      throw new ValidationError(path, "string (ref)", value);
+      throw new ValidationError(path, "string (id)", value);
     }
-    if (this._validate && !this._validate(value as Ref<T>)) {
-      const expected = this._validateMessage ?? "ref passing check()";
+    if (this._validate && !this._validate(value as Id<T>)) {
+      const expected = this._validateMessage ?? "id passing check()";
       throw new ValidationError(path, expected, value);
     }
   }
 
-  interpolate(fn: InterpolateFn<Ref<T>>): RefField<T, Tags> {
+  interpolate(fn: InterpolateFn<Id<T>>): IdField<T, Tags> {
     const clone = Object.create(this);
     clone._interpolate = fn;
     return clone;
   }
 
-  check(fn: ValidateFn<Ref<T>>, message?: string): RefField<T, Tags> {
+  check(fn: ValidateFn<Id<T>>, message?: string): IdField<T, Tags> {
     const clone = Object.create(this);
     clone._validate = fn;
     clone._validateMessage = message;
@@ -408,31 +409,31 @@ class RefField<T, Tags extends FieldTags = EmptyTags>
   }
 
   // Tag builder methods
-  clientAuth(): RefField<T, Tags & { clientAuth: true }> {
+  clientAuth(): IdField<T, Tags & { clientAuth: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, clientAuth: true };
     return clone;
   }
 
-  secret(): RefField<T, Tags & { secret: true }> {
+  secret(): IdField<T, Tags & { secret: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, secret: true };
     return clone;
   }
 
-  renderOnly(): RefField<T, Tags & { renderOnly: true }> {
+  renderOnly(): IdField<T, Tags & { renderOnly: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, renderOnly: true };
     return clone;
   }
 
-  predicted(): RefField<T, Tags & { predicted: true }> {
+  predicted(): IdField<T, Tags & { predicted: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, predicted: true };
     return clone;
   }
 
-  interpolated(): RefField<T, Tags & { interpolated: true }> {
+  interpolated(): IdField<T, Tags & { interpolated: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, interpolated: true };
     return clone;
@@ -440,30 +441,181 @@ class RefField<T, Tags extends FieldTags = EmptyTags>
 }
 
 /**
- * Creates a reference field that points to an entity of the given schema type.
+ * Creates an ID field that references an entity of the given schema type.
  * At runtime this is just a string (the entity's ID), but TypeScript knows
- * what type of entity the string references.
+ * what type of entity the string references. Use with Map-based entity storage.
  *
  * @example
  * ```ts
  * const playerSchema = schema({ x: number(), y: number() });
  * const projectileSchema = schema({
- *   ownerId: ref(playerSchema),  // TypeScript knows this refs a Player
+ *   ownerId: id(playerSchema),  // TypeScript knows this refs a Player
  *   x: number(),
  *   y: number(),
  * });
  *
  * // Usage:
  * const owner = state.players.get(projectile.ownerId);
- * // TypeScript: projectile.ownerId is Ref<{ x: number, y: number }>
+ * // TypeScript: projectile.ownerId is Id<{ x: number, y: number }>
  * ```
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function ref<S extends import("./schema").Schema<any, any>>(
+export function id<S extends import("./schema").Schema<any, any>>(
   _target: S
-): RefField<Infer<S>, EmptyTags> {
-  return new RefField<Infer<S>, EmptyTags>();
+): IdField<Infer<S>, EmptyTags> {
+  return new IdField<Infer<S>, EmptyTags>();
 }
 
-// Re-export Infer for use in ref
+// =============================================================================
+// Idx Field (typed numeric index to an entity in an Array)
+// =============================================================================
+
+/**
+ * A branded number type that indicates an index referencing an entity of type T.
+ * At runtime this is just a number (the array index), but TypeScript
+ * carries the type information for better tooling and documentation.
+ * Use with Array-based entity storage.
+ */
+export type Idx<T> = number & { readonly __idxTarget?: T };
+
+/**
+ * IdxField is a number field that carries type information about what
+ * entity type it references. Serializes identically to NumberField (Float64).
+ */
+class IdxField<T, Tags extends FieldTags = EmptyTags>
+  implements FieldType<Idx<T>, Tags>
+{
+  readonly _type!: Idx<T>;
+  readonly _tags: Tags = {} as Tags;
+  readonly _kind = "number" as const; // Same as number for interpolation
+  readonly size = 8; // Float64
+  readonly _idxTarget!: T; // Phantom type for the referenced entity type
+  _interpolate?: InterpolateFn<Idx<T>>;
+  _validate?: ValidateFn<Idx<T>>;
+  _validateMessage?: string;
+
+  encode(
+    value: Idx<T>,
+    view: DataView,
+    _bytes: Uint8Array,
+    offset: number
+  ): number {
+    view.setFloat64(offset, value, true);
+    return 8;
+  }
+
+  decode(
+    view: DataView,
+    _bytes: Uint8Array,
+    offset: number
+  ): { value: Idx<T>; bytesRead: number } {
+    return { value: view.getFloat64(offset, true) as Idx<T>, bytesRead: 8 };
+  }
+
+  calcSize(_value: Idx<T>): number {
+    return 8;
+  }
+
+  validate(value: unknown): value is Idx<T> {
+    if (typeof value !== "number" || Number.isNaN(value)) {
+      return false;
+    }
+    // Indices should be non-negative integers
+    if (!Number.isInteger(value) || value < 0) {
+      return this._validate ? this._validate(value as Idx<T>) : false;
+    }
+    return this._validate ? this._validate(value as Idx<T>) : true;
+  }
+
+  assertValid(value: unknown, path = ""): asserts value is Idx<T> {
+    if (typeof value !== "number") {
+      throw new ValidationError(path, "number (idx)", value);
+    }
+    if (Number.isNaN(value)) {
+      throw new ValidationError(path, "number (idx, not NaN)", value);
+    }
+    if (!Number.isInteger(value) || value < 0) {
+      throw new ValidationError(path, "non-negative integer (idx)", value);
+    }
+    if (this._validate && !this._validate(value as Idx<T>)) {
+      const expected = this._validateMessage ?? "idx passing check()";
+      throw new ValidationError(path, expected, value);
+    }
+  }
+
+  interpolate(fn: InterpolateFn<Idx<T>>): IdxField<T, Tags> {
+    const clone = Object.create(this);
+    clone._interpolate = fn;
+    return clone;
+  }
+
+  check(fn: ValidateFn<Idx<T>>, message?: string): IdxField<T, Tags> {
+    const clone = Object.create(this);
+    clone._validate = fn;
+    clone._validateMessage = message;
+    return clone;
+  }
+
+  // Tag builder methods
+  clientAuth(): IdxField<T, Tags & { clientAuth: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, clientAuth: true };
+    return clone;
+  }
+
+  secret(): IdxField<T, Tags & { secret: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, secret: true };
+    return clone;
+  }
+
+  renderOnly(): IdxField<T, Tags & { renderOnly: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  predicted(): IdxField<T, Tags & { predicted: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, predicted: true };
+    return clone;
+  }
+
+  interpolated(): IdxField<T, Tags & { interpolated: true }> {
+    const clone = Object.create(this);
+    clone._tags = { ...this._tags, interpolated: true };
+    return clone;
+  }
+}
+
+/**
+ * Creates an index field that references an entity of the given schema type.
+ * At runtime this is just a number (the array index), but TypeScript knows
+ * what type of entity the index references. Use with Array-based entity storage.
+ *
+ * Note: Array indices can become stale if items are deleted or reordered.
+ * Consider using `id()` with Map storage for more stable references.
+ *
+ * @example
+ * ```ts
+ * const playerSchema = schema({ x: number(), y: number() });
+ * const projectileSchema = schema({
+ *   ownerIdx: idx(playerSchema),  // TypeScript knows this refs a Player
+ *   x: number(),
+ *   y: number(),
+ * });
+ *
+ * // Usage:
+ * const owner = state.players[projectile.ownerIdx];
+ * // TypeScript: projectile.ownerIdx is Idx<{ x: number, y: number }>
+ * ```
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function idx<S extends import("./schema").Schema<any, any>>(
+  _target: S
+): IdxField<Infer<S>, EmptyTags> {
+  return new IdxField<Infer<S>, EmptyTags>();
+}
+
+// Re-export Infer for use in id/idx
 import type { Infer } from "./types";

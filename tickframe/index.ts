@@ -2,10 +2,11 @@
 export {
   array,
   boolean,
+  id,
+  idx,
   map,
   nested,
   number,
-  ref,
   schema,
   Schema,
   string,
@@ -13,9 +14,10 @@ export {
 } from "./schema";
 export type {
   FieldType,
+  Id,
+  Idx,
   Infer,
   InterpolateFn,
-  Ref,
   ValidateFn,
 } from "./schema";
 

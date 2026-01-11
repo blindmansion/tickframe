@@ -35,6 +35,48 @@ type PlayerRender = RenderView<typeof playerSchema>;
 //   readonly lookAngle: number; animFrame: number }
 ```
 
+## Typed References: `id()` and `idx()`
+
+For referencing entities in collections, use typed reference fields:
+
+### `id(schema)` - String ID for Map-based storage
+
+Creates a string field that references an entity in a `Map<string, Entity>`:
+
+```typescript
+const playerSchema = schema({ x: number(), y: number() });
+
+const projectileSchema = schema({
+  ownerId: id(playerSchema),  // Id<Player> - string reference
+  x: number(),
+  y: number(),
+});
+
+// Usage:
+const owner = state.players.get(projectile.ownerId);
+// TypeScript knows: projectile.ownerId is Id<Player>
+```
+
+### `idx(schema)` - Numeric index for Array-based storage
+
+Creates a number field that references an entity in an `Array<Entity>`:
+
+```typescript
+const playerSchema = schema({ x: number(), y: number() });
+
+const projectileSchema = schema({
+  ownerIdx: idx(playerSchema),  // Idx<Player> - number index
+  x: number(),
+  y: number(),
+});
+
+// Usage:
+const owner = state.players[projectile.ownerIdx];
+// TypeScript knows: projectile.ownerIdx is Idx<Player>
+```
+
+**Note**: Array indices can become stale if items are deleted or reordered. Consider using `id()` with Map storage for more stable references.
+
 ## Available Tags
 
 ### `clientAuth()`

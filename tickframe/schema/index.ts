@@ -13,7 +13,10 @@ export {
 } from "./types";
 
 // Primitive fields
-export { boolean, number, ref, type Ref, string } from "./fields";
+export { boolean, number, string } from "./fields";
+
+// Typed reference fields
+export { id, idx, type Id, type Idx } from "./fields";
 
 // Container fields
 export { array, map, nested } from "./containers";

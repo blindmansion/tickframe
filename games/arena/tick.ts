@@ -5,7 +5,7 @@
 
 import type { Config } from "./config";
 import type { GameState, Input, Projectile } from "./schema";
-import type { PlayerInput, Ref } from "tickframe";
+import type { PlayerInput, Id } from "tickframe";
 
 // Counter for generating unique projectile IDs within a tick
 let projectileCounter = 0;
@@ -57,7 +57,7 @@ export function tick(
 function spawnProjectile(
   tick: number,
   state: GameState,
-  ownerId: Ref<typeof import("./schema").playerSchema._type>,
+  ownerId: Id<typeof import("./schema").playerSchema._type>,
   x: number,
   y: number,
   angle: number,

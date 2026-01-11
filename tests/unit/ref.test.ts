@@ -4,13 +4,13 @@ import {
   map,
   number,
   string,
-  ref,
-  type Ref,
+  id,
+  type Id,
   type Infer,
 } from "tickframe";
 
 // =============================================================================
-// Ref Field Tests
+// Id Field Tests
 // =============================================================================
 
 // Define test schemas
@@ -21,7 +21,7 @@ const playerSchema = schema({
 });
 
 const projectileSchema = schema({
-  ownerId: ref(playerSchema),
+  ownerId: id(playerSchema),
   x: number(),
   y: number(),
 });
@@ -29,92 +29,92 @@ const projectileSchema = schema({
 type Player = Infer<typeof playerSchema>;
 type Projectile = Infer<typeof projectileSchema>;
 
-describe("ref field", () => {
+describe("id field", () => {
   describe("type inference", () => {
-    it("infers Ref<T> type for the field", () => {
+    it("infers Id<T> type for the field", () => {
       // This is a compile-time test - if it compiles, the types work
       const projectile: Projectile = {
-        ownerId: "player_1", // Ref<Player> is assignable from string
+        ownerId: "player_1", // Id<Player> is assignable from string
         x: 10,
         y: 20,
       };
 
-      // Ref<T> is assignable to string
-      const id: string = projectile.ownerId;
-      expect(id).toBe("player_1");
+      // Id<T> is assignable to string
+      const idStr: string = projectile.ownerId;
+      expect(idStr).toBe("player_1");
     });
 
-    it("ref type is compatible with Map.get()", () => {
+    it("id type is compatible with Map.get()", () => {
       const players = new Map<string, Player>([
         ["p1", { x: 0, y: 0, name: "Alice" }],
       ]);
 
       const projectile: Projectile = {
-        ownerId: "p1" as Ref<Player>,
+        ownerId: "p1" as Id<Player>,
         x: 10,
         y: 20,
       };
 
-      // This should work because Ref<T> extends string
+      // This should work because Id<T> extends string
       const owner = players.get(projectile.ownerId);
       expect(owner).toEqual({ x: 0, y: 0, name: "Alice" });
     });
   });
 
   describe("validation", () => {
-    const refSchema = ref(playerSchema);
+    const idSchema = id(playerSchema);
 
     it("validates string values", () => {
-      expect(refSchema.validate("player_123")).toBe(true);
-      expect(refSchema.validate("")).toBe(true);
+      expect(idSchema.validate("player_123")).toBe(true);
+      expect(idSchema.validate("")).toBe(true);
     });
 
     it("rejects non-string values", () => {
-      expect(refSchema.validate(123)).toBe(false);
-      expect(refSchema.validate(null)).toBe(false);
-      expect(refSchema.validate(undefined)).toBe(false);
-      expect(refSchema.validate({})).toBe(false);
+      expect(idSchema.validate(123)).toBe(false);
+      expect(idSchema.validate(null)).toBe(false);
+      expect(idSchema.validate(undefined)).toBe(false);
+      expect(idSchema.validate({})).toBe(false);
     });
   });
 
   describe("assertValid", () => {
-    const refSchema = ref(playerSchema);
+    const idSchema = id(playerSchema);
 
     it("passes for string values", () => {
-      expect(() => refSchema.assertValid("player_123")).not.toThrow();
+      expect(() => idSchema.assertValid("player_123")).not.toThrow();
     });
 
     it("throws for non-string values", () => {
-      expect(() => refSchema.assertValid(123)).toThrow("string (ref)");
+      expect(() => idSchema.assertValid(123)).toThrow("string (id)");
     });
   });
 
   describe("encode/decode roundtrip", () => {
-    it("roundtrips ref values", () => {
-      const refSchema = ref(playerSchema);
-      const original = "player_abc_123" as Ref<Player>;
+    it("roundtrips id values", () => {
+      const idSchema = id(playerSchema);
+      const original = "player_abc_123" as Id<Player>;
 
-      const size = refSchema.calcSize(original);
+      const size = idSchema.calcSize(original);
       const buffer = new Uint8Array(size);
       const view = new DataView(buffer.buffer);
 
-      refSchema.encode(original, view, buffer, 0);
-      const { value: decoded, bytesRead } = refSchema.decode(view, buffer, 0);
+      idSchema.encode(original, view, buffer, 0);
+      const { value: decoded, bytesRead } = idSchema.decode(view, buffer, 0);
 
       expect(bytesRead).toBe(size);
       expect(decoded).toBe(original);
     });
 
-    it("roundtrips unicode ref values", () => {
-      const refSchema = ref(playerSchema);
-      const original = "プレイヤー_🎮" as Ref<Player>;
+    it("roundtrips unicode id values", () => {
+      const idSchema = id(playerSchema);
+      const original = "プレイヤー_🎮" as Id<Player>;
 
-      const size = refSchema.calcSize(original);
+      const size = idSchema.calcSize(original);
       const buffer = new Uint8Array(size);
       const view = new DataView(buffer.buffer);
 
-      refSchema.encode(original, view, buffer, 0);
-      const { value: decoded } = refSchema.decode(view, buffer, 0);
+      idSchema.encode(original, view, buffer, 0);
+      const { value: decoded } = idSchema.decode(view, buffer, 0);
 
       expect(decoded).toBe(original);
     });
@@ -171,11 +171,11 @@ describe("ref field", () => {
       gameSchema.encode(state, view, buffer, 0);
       const { value: decoded } = gameSchema.decode(view, buffer, 0);
 
-      // Verify refs are preserved
+      // Verify ids are preserved
       expect(decoded.projectiles.get("proj1")?.ownerId).toBe("p1");
       expect(decoded.projectiles.get("proj2")?.ownerId).toBe("p2");
 
-      // Verify ref can be used to look up entity
+      // Verify id can be used to look up entity
       const proj1 = decoded.projectiles.get("proj1")!;
       const owner = decoded.players.get(proj1.ownerId);
       expect(owner?.name).toBe("Alice");
@@ -184,24 +184,24 @@ describe("ref field", () => {
 
   describe("check() custom validator", () => {
     it("applies custom validation", () => {
-      const refSchema = ref(playerSchema).check(
-        (id) => id.startsWith("player_"),
-        "ref must start with 'player_'"
+      const idSchema = id(playerSchema).check(
+        (idVal) => idVal.startsWith("player_"),
+        "id must start with 'player_'"
       );
 
-      expect(refSchema.validate("player_123")).toBe(true);
-      expect(refSchema.validate("enemy_123")).toBe(false);
+      expect(idSchema.validate("player_123")).toBe(true);
+      expect(idSchema.validate("enemy_123")).toBe(false);
     });
   });
 
   describe("calcSize", () => {
     it("calculates correct size", () => {
-      const refSchema = ref(playerSchema);
+      const idSchema = id(playerSchema);
 
       // Size = 4 (length prefix) + string bytes
-      expect(refSchema.calcSize("abc")).toBe(4 + 3);
-      expect(refSchema.calcSize("")).toBe(4 + 0);
-      expect(refSchema.calcSize("player_123")).toBe(4 + 10);
+      expect(idSchema.calcSize("abc")).toBe(4 + 3);
+      expect(idSchema.calcSize("")).toBe(4 + 0);
+      expect(idSchema.calcSize("player_123")).toBe(4 + 10);
     });
   });
 });

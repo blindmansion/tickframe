@@ -9,7 +9,7 @@ import {
   number,
   boolean,
   map,
-  ref,
+  id,
   lerp,
   lerpAngle,
   type Infer,
@@ -35,7 +35,7 @@ export const playerSchema = schema({
 
 // Note: No `id` field needed - the map key IS the projectile ID
 export const projectileSchema = schema({
-  ownerId: ref(playerSchema), // Typed reference to a player
+  ownerId: id(playerSchema), // Typed reference to a player
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
