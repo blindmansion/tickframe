@@ -11,6 +11,7 @@
 - [ ] **Implement ApplyInputView** - Enforce at compile time: `clientAuth` = mutable, everything else = readonly in `applyInput()`
 - [ ] **Validate clientAuth placement** - Ensure `clientAuth()` is only used inside `predict()` contexts (runtime or compile-time check)
 - [ ] **RenderView mutability** - Implement `renderOnly()` fields that are only mutable in render function
+  - **Perf note (optional future optimization)**: once `renderOnly` has full runtime support, we could unify “restore non-owned state” + “preserve renderOnly fields” into a single schema walk during reconciliation to avoid multiple passes.
 
 ## 3. Schema Customization
 
