@@ -71,6 +71,10 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   ): number {
     const start = offset;
     for (const [key, field] of this.fieldEntries) {
+      // renderOnly fields are client-local and should not be serialized.
+      if (field._tags.renderOnly === true) {
+        continue;
+      }
       offset += field.encode(
         (value as Record<string, unknown>)[key],
         view,
@@ -89,6 +93,12 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
     const result: Record<string, unknown> = {};
     let bytesRead = 0;
     for (const [key, field] of this.fieldEntries) {
+      // renderOnly fields are not serialized; initialize to undefined and let
+      // client runtime fill via Schema.initRenderOnly (lazy init).
+      if (field._tags.renderOnly === true) {
+        result[key] = undefined;
+        continue;
+      }
       const decoded = field.decode(view, bytes, offset + bytesRead);
       result[key] = decoded.value;
       bytesRead += decoded.bytesRead;
@@ -99,6 +109,10 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   calcSize(value: Prettify<InferFields<S>>): number {
     let size = 0;
     for (const [key, field] of this.fieldEntries) {
+      // renderOnly fields are client-local and should not be serialized.
+      if (field._tags.renderOnly === true) {
+        continue;
+      }
       size += field.calcSize((value as Record<string, unknown>)[key]);
     }
     return size;
@@ -113,12 +127,17 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
 
     // Validate each field recursively
     for (const [key, field] of this.fieldEntries) {
-      if (!(key in obj)) {
-        return false;
+      if (field._tags.renderOnly === true) {
+        // renderOnly fields may be omitted/undefined in authoritative state.
+        // If present, validate; otherwise accept.
+        if (key in obj && obj[key] !== undefined && !field.validate(obj[key])) {
+          return false;
+        }
+        continue;
       }
-      if (!field.validate(obj[key])) {
-        return false;
-      }
+
+      if (!(key in obj)) return false;
+      if (!field.validate(obj[key])) return false;
     }
 
     // Run custom validator if present
@@ -140,9 +159,17 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
     // Validate each field recursively with path
     for (const [key, field] of this.fieldEntries) {
       const fieldPath = path ? `${path}.${key}` : key;
-      if (!(key in obj)) {
-        throw new ValidationError(fieldPath, field._kind, undefined);
+      if (field._tags.renderOnly === true) {
+        // renderOnly fields may be omitted/undefined in authoritative state.
+        // If present, validate; otherwise accept.
+        if (key in obj && obj[key] !== undefined) {
+          const f: FieldType<unknown> = field;
+          f.assertValid(obj[key], fieldPath);
+        }
+        continue;
       }
+
+      if (!(key in obj)) throw new ValidationError(fieldPath, field._kind, undefined);
       const f: FieldType<unknown> = field;
       f.assertValid(obj[key], fieldPath);
     }

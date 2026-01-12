@@ -204,8 +204,13 @@ describe("computeDivergence", () => {
           const bc = computeDivergence(testSchema, b, c);
           const ac = computeDivergence(testSchema, a, c);
 
-          // Triangle inequality: ac <= ab + bc (with small tolerance for floats)
-          expect(ac).toBeLessThanOrEqual(ab + bc + 0.0001);
+          // Triangle inequality: ac <= ab + bc
+          //
+          // For large IEEE-754 floats, rounding can cause tiny violations if we use a
+          // fixed absolute tolerance. Use a scale-aware tolerance instead.
+          const scale = Math.max(1, Math.abs(ab) + Math.abs(bc) + Math.abs(ac));
+          const tol = 1e-12 * scale; // generous relative tolerance for float rounding
+          expect(ac).toBeLessThanOrEqual(ab + bc + tol);
         })
       );
     });

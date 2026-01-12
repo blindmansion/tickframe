@@ -31,6 +31,8 @@ describe("renderOnly runtime behavior", () => {
     const stateSchema = schema({
       x: number(),
       anim: number().renderOnly(),
+    }).initRenderOnly({
+      anim: () => 0,
     });
 
     const inputSchema = schema({});
@@ -62,7 +64,6 @@ describe("renderOnly runtime behavior", () => {
     transport.emit(bytes);
 
     expect(runtime.isReady).toBe(true);
-    expect(runtime.getState()!.anim).toBe(0);
 
     runtime.doRender(0.5);
     runtime.doRender(0.5);
