@@ -351,6 +351,32 @@ describe("RenderView", () => {
 });
 
 // =============================================================================
+// renderOnly initializers
+// =============================================================================
+
+describe("Schema.initRenderOnly", () => {
+  it("accepts only renderOnly keys and provides a readonly owner object", () => {
+    const s = schema({
+      x: number(),
+      animFrame: number().renderOnly(),
+      shake: number().renderOnly(),
+    }).initRenderOnly({
+      animFrame: (owner) => {
+        // owner is readonly
+        // @ts-expect-error cannot assign to readonly owner
+        owner.x = 123;
+        return owner.x + 1;
+      },
+      shake: (owner) => owner.x * 2,
+      // @ts-expect-error non-renderOnly key not allowed
+      x: () => 0,
+    });
+
+    expectTypeOf(s).toEqualTypeOf(s);
+  });
+});
+
+// =============================================================================
 // Id<T> Branded Type (string references to Map entities)
 // =============================================================================
 

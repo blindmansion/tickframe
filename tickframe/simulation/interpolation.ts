@@ -23,6 +23,12 @@ function interpolateValue(
   b: unknown,
   t: number
 ): unknown {
+  // renderOnly fields are frame-driven, not tick-driven. Pass through the
+  // current state's value (b) rather than interpolating.
+  if ((field as unknown as { _tags?: { renderOnly?: true } })._tags?.renderOnly) {
+    return b;
+  }
+
   // Use custom interpolator if provided
   if (field._interpolate) {
     return field._interpolate(a, b, t);

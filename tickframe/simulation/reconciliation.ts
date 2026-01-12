@@ -1,5 +1,6 @@
 import type { FieldType, Schema } from "../schema";
 import type { MapField, ArrayField } from "../schema/containers";
+import { overwritePreservingRenderOnly } from "./renderOnly";
 
 // Schema type alias for constraints
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,7 +65,7 @@ export function reconcile<S extends AnySchema>(
   const { schema, serverState, context } = options;
 
   // Walk the schema and produce server state as base for resimulation
-  const state = reconcileValue(schema, serverState, context.playerId);
+  const state = reconcileValue(schema, serverState, context.playerId) as S["_type"];
 
   return { state };
 }
@@ -231,6 +232,11 @@ function restoreNonOwnedValue(
   playerId: string,
   isOwned: boolean
 ): boolean {
+  // renderOnly fields are client-local and must never be restored from server state.
+  if ((field as unknown as { _tags?: { renderOnly?: true } })._tags?.renderOnly) {
+    return false;
+  }
+
   // Handle null/undefined - always use source
   if (source == null) {
     return !isOwned;
@@ -335,8 +341,13 @@ function restoreNonOwnedMap(
     }
 
     if (!entryIsOwned) {
-      // Non-owned: replace entirely with server value
-      target.set(key, structuredClone(sourceValue));
+      // Non-owned: overwrite from server, but preserve any client-local renderOnly fields
+      const existing = target.get(key);
+      if (existing === undefined) {
+        target.set(key, structuredClone(sourceValue));
+      } else {
+        target.set(key, overwritePreservingRenderOnly(valueSchema, existing, sourceValue));
+      }
     } else {
       // Owned: recurse into value to handle nested non-owned fields
       const targetValue = target.get(key);
@@ -380,8 +391,13 @@ function restoreNonOwnedArray(
     }
 
     if (!itemIsOwned) {
-      // Non-owned: replace entirely with server value
-      target[i] = structuredClone(sourceItem);
+      // Non-owned: overwrite from server, but preserve any client-local renderOnly fields
+      const existing = target[i];
+      if (existing === undefined) {
+        target[i] = structuredClone(sourceItem);
+      } else {
+        target[i] = overwritePreservingRenderOnly(itemSchema, existing, sourceItem);
+      }
     } else {
       // Owned: recurse into item to handle nested non-owned fields
       if (target[i] !== undefined) {

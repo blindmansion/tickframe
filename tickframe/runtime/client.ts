@@ -4,6 +4,7 @@ import { DEFAULT_CLOCK } from "../clock";
 import { interpolate } from "../simulation/interpolation";
 import { reconcile, restoreNonOwned } from "../simulation/reconciliation";
 import { resimulate } from "../simulation/resimulation";
+import { copyRenderOnlyFields, ensureRenderOnlyInitialized } from "../simulation/renderOnly";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -268,6 +269,8 @@ export class ClientRuntime<
       return;
     }
 
+    const oldClientState = this.currState;
+
     // Step 1: Reconcile - use server state as base for resimulation
     const { state: reconciledState } = reconcile({
       schema: this.schema,
@@ -303,6 +306,11 @@ export class ClientRuntime<
       source: serverState,
       playerId: this.playerId,
     });
+
+    // Preserve client-local renderOnly state across reconciliation/resimulation.
+    // (renderOnly is frame-driven and should not be taken from server state.)
+    copyRenderOnlyFields(this.schema, reconciledState, oldClientState);
+    ensureRenderOnlyInitialized(this.schema, reconciledState);
 
     // Step 4: Update current state
     this.currState = reconciledState;
@@ -459,6 +467,9 @@ export class ClientRuntime<
       );
     }
 
+    // Ensure render-only fields have stable initial values before interpolation/rendering.
+    ensureRenderOnlyInitialized(this.schema, this.currState);
+
     const renderState = interpolate(
       this.schema,
       this.prevState,
@@ -467,6 +478,10 @@ export class ClientRuntime<
     );
     // Cast to RenderView - at runtime the underlying state is the same object
     this.renderFn(this.playerId, renderState as Parameters<RenderFn<S, RenderContext, C>>[1], this.renderContext, this.config);
+
+    // Persist any renderOnly mutations back into canonical state so they
+    // proceed continuously frame-to-frame.
+    copyRenderOnlyFields(this.schema, this.currState, renderState);
   }
 
   /**

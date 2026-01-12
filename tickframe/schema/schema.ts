@@ -21,6 +21,15 @@ type InferFields<S extends SchemaFields> = {
 // Prettify for better hover display
 type Prettify<T> = { [K in keyof T]: T[K] } & {};
 
+// Keys in a schema whose fields are tagged renderOnly
+type RenderOnlyKeys<S extends SchemaFields> = {
+  [K in keyof S]: S[K]["_tags"] extends { renderOnly: true } ? K : never;
+}[keyof S];
+
+type RenderOnlyInitializers<S extends SchemaFields> = Partial<{
+  [K in RenderOnlyKeys<S>]: (owner: Readonly<Prettify<InferFields<S>>>) => S[K]["_type"];
+}>;
+
 export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   implements FieldType<Prettify<InferFields<S>>, Tags>
 {
@@ -33,6 +42,7 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   readonly _interpolate?: InterpolateFn<Prettify<InferFields<S>>>;
   readonly _validate?: ValidateFn<Prettify<InferFields<S>>>;
   readonly _validateMessage?: string;
+  readonly _renderOnlyInit?: RenderOnlyInitializers<S>;
   private readonly fieldEntries: [string, AnyField][];
 
   constructor(fields: S) {
@@ -173,6 +183,23 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   renderOnly(): Schema<S, Tags & { renderOnly: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  /**
+   * Register initializers for `renderOnly` fields on this schema.
+   *
+   * These callbacks are intended for client-side render state that is not part
+   * of simulation/resimulation and may be omitted from network state.
+   *
+   * The callback receives a **readonly** view of the owning object (this schema's value).
+   */
+  initRenderOnly(inits: RenderOnlyInitializers<S>): Schema<S, Tags> {
+    const clone = Object.create(this);
+    clone._renderOnlyInit = {
+      ...(this._renderOnlyInit ?? {}),
+      ...(inits ?? {}),
+    };
     return clone;
   }
 
