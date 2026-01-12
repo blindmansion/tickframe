@@ -8,8 +8,8 @@ import {
   schema,
   number,
   boolean,
-  string,
   map,
+  id,
   lerp,
   lerpAngle,
   type Infer,
@@ -42,7 +42,7 @@ export const playerSchema = schema({
 // - Owner's client: predicts this projectile
 // - Other clients: interpolate toward server state
 export const projectileSchema = schema({
-  ownerId: string(), // Owner player ID
+  ownerId: id(playerSchema), // Typed reference to player in players map
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),

@@ -254,37 +254,46 @@ type AnyMapField = import("./containers").MapField<any, any, any>;
 type FieldHasTag<F extends AnyField, Tag extends keyof FieldTags> =
   F["_tags"] extends { [K in Tag]: true } ? true : false;
 
+/** Primitive types that should not be recursively transformed */
+type Primitive = string | number | boolean | symbol | bigint | null | undefined;
+
 /**
  * Deep readonly type that recursively makes all properties readonly,
  * including Map and Array contents. Used for primitive/non-schema values.
+ * Branded types (like Id<T>) are preserved as-is since they extend primitives.
  */
-type DeepReadonly<T> = T extends Map<infer K, infer V>
-  ? ReadonlyMap<K, DeepReadonly<V>>
-  : T extends ReadonlyMap<infer K, infer V>
+type DeepReadonly<T> = T extends Primitive
+  ? T
+  : T extends Map<infer K, infer V>
     ? ReadonlyMap<K, DeepReadonly<V>>
-    : T extends Array<infer U>
-      ? ReadonlyArray<DeepReadonly<U>>
-      : T extends ReadonlyArray<infer U>
+    : T extends ReadonlyMap<infer K, infer V>
+      ? ReadonlyMap<K, DeepReadonly<V>>
+      : T extends Array<infer U>
         ? ReadonlyArray<DeepReadonly<U>>
-        : T extends object
-          ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
-          : T;
+        : T extends ReadonlyArray<infer U>
+          ? ReadonlyArray<DeepReadonly<U>>
+          : T extends object
+            ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
+            : T;
 
 /**
  * Deep mutable type that recursively makes all properties mutable.
  * Used for primitive/non-schema values.
+ * Branded types (like Id<T>) are preserved as-is since they extend primitives.
  */
-type DeepMutable<T> = T extends ReadonlyMap<infer K, infer V>
-  ? Map<K, DeepMutable<V>>
-  : T extends Map<infer K, infer V>
+type DeepMutable<T> = T extends Primitive
+  ? T
+  : T extends ReadonlyMap<infer K, infer V>
     ? Map<K, DeepMutable<V>>
-    : T extends ReadonlyArray<infer U>
-      ? Array<DeepMutable<U>>
-      : T extends Array<infer U>
+    : T extends Map<infer K, infer V>
+      ? Map<K, DeepMutable<V>>
+      : T extends ReadonlyArray<infer U>
         ? Array<DeepMutable<U>>
-        : T extends object
-          ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
-          : T;
+        : T extends Array<infer U>
+          ? Array<DeepMutable<U>>
+          : T extends object
+            ? { -readonly [K in keyof T]: DeepMutable<T[K]> }
+            : T;
 
 // =============================================================================
 // Recursive View Value Transformers

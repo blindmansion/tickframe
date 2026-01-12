@@ -1,7 +1,14 @@
 {
   "name": "tickframe",
   "version": "0.0.1",
-  "type": "module",
+  "devDependencies": {
+    "@types/bun": "latest",
+    "fast-check": "^4.5.3",
+    "vitest": "^4.0.17"
+  },
+  "peerDependencies": {
+    "typescript": "^5.0.0"
+  },
   "exports": {
     ".": "./tickframe/index.ts",
     "./browser": "./tickframe/browser/index.ts",
@@ -10,13 +17,8 @@
   },
   "scripts": {
     "test": "bun test",
-    "test:watch": "bun test --watch"
+    "test:watch": "bun test --watch",
+    "test:types": "vitest --typecheck --run"
   },
-  "devDependencies": {
-    "@types/bun": "latest",
-    "fast-check": "^4.5.3"
-  },
-  "peerDependencies": {
-    "typescript": "^5.0.0"
-  }
+  "type": "module"
 }
