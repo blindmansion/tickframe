@@ -1,4 +1,6 @@
 import { InputBuffer } from "../buffers";
+import type { Clock } from "../clock";
+import { DEFAULT_CLOCK } from "../clock";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -7,6 +9,7 @@ import {
   SendBuffer,
   writeGameHeader,
   writePingPong,
+  readGameHeader,
   readPingPongTimestamp,
 } from "../network/messages";
 import type { FieldType, Infer, Schema } from "../schema";
@@ -87,6 +90,12 @@ export interface ServerRuntimeOptions<
    * Framework-defined runtime options.
    */
   options: RuntimeOptions;
+
+  /**
+   * The clock for timing.
+   * @default DEFAULT_CLOCK
+   */
+  clock?: Clock;
 }
 
 /**
@@ -101,6 +110,7 @@ export class ServerRuntime<
   private readonly inputSchema: I;
   private readonly config: C;
   private readonly options: RuntimeOptions;
+  private readonly clock: Clock;
   private readonly applyInputFn: ApplyInputFn<S, Infer<I>, C>;
   private readonly tickFn: TickFn<S, C>;
   private readonly onJoinFn: OnJoinFn<S, C>;
@@ -125,6 +135,7 @@ export class ServerRuntime<
     this.inputSchema = opts.inputSchema;
     this.config = opts.config;
     this.options = opts.options;
+    this.clock = opts.clock ?? DEFAULT_CLOCK;
     this.schema.assertValid(opts.initialState);
     this.state = opts.initialState;
     this.applyInputFn = opts.applyInput;
@@ -166,15 +177,15 @@ export class ServerRuntime<
 
   /**
    * Handle incoming input message.
-   * Format: [type: uint8][tick: uint32][input: encoded]
+   * Format: [type: uint8][tick: uint32][timestamp: float64][input: encoded]
    */
   private handleInputMessage(
     playerId: string,
     view: DataView,
     data: Uint8Array
   ): void {
-    // Read tick from header (after type byte)
-    const inputTick = view.getUint32(MESSAGE_TYPE_SIZE, true);
+    // Read tick and timestamp from header
+    const { tick: inputTick, timestamp } = readGameHeader(view);
 
     // Decode input starting after full header
     const { value: input } = this.inputSchema.decode(
@@ -189,7 +200,7 @@ export class ServerRuntime<
     // Store in player's input buffer at the tick specified by the client
     const buffer = this.inputBuffers.get(playerId);
     if (buffer) {
-      buffer.set(inputTick, input);
+      buffer.set(inputTick, input, timestamp);
     }
   }
 
@@ -339,7 +350,7 @@ export class ServerRuntime<
 
   /**
    * Encode and broadcast the current state to all connected players.
-   * Message format: [type: uint8][tick: uint32][state: encoded]
+   * Message format: [type: uint8][tick: uint32][timestamp: float64][state: encoded]
    */
   private broadcastState(): void {
     const stateSize = this.schema.calcSize(this.state);
@@ -349,7 +360,8 @@ export class ServerRuntime<
     writeGameHeader(
       this.sendBuffer.dataView,
       MessageType.STATE,
-      this.currentTick
+      this.currentTick,
+      this.clock.now()
     );
 
     const bytesWritten = this.schema.encode(

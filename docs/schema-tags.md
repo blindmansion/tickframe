@@ -6,21 +6,27 @@ The schema system provides type-safe binary serialization with **field-level tag
 
 A single schema definition generates **three typed views** of the same state:
 
-| View | Context | Mutable Fields | Excluded Fields |
-|------|---------|----------------|-----------------|
-| `TickView` | Server simulation | All except `clientAuth` | `secret`, `renderOnly` |
-| `ApplyInputView` | Client prediction | Only `clientAuth` | `secret`, `renderOnly` |
-| `RenderView` | Render loop | Only `renderOnly` | `secret` |
+| View             | Context           | Mutable Fields          | Excluded Fields        |
+| ---------------- | ----------------- | ----------------------- | ---------------------- |
+| `TickView`       | Server simulation | All except `clientAuth` | `secret`, `renderOnly` |
+| `ApplyInputView` | Client prediction | Only `clientAuth`       | `secret`, `renderOnly` |
+| `RenderView`     | Render loop       | Only `renderOnly`       | `secret`               |
 
 ```typescript
-import { schema, number, TickView, ApplyInputView, RenderView } from 'tickframe/schema';
+import {
+  schema,
+  number,
+  TickView,
+  ApplyInputView,
+  RenderView,
+} from "tickframe/schema";
 
 const playerSchema = schema({
-  x: number().interpolate(lerp),         // Custom interpolation function
+  x: number().interpolate(lerp), // Custom interpolation function
   y: number().interpolate(lerp),
-  lookAngle: number().clientAuth(),      // Client-authoritative
-  animFrame: number().renderOnly(),      // Render-only
-  respawnTimer: number().secret(),       // Server-only secret
+  lookAngle: number().clientAuth(), // Client-authoritative
+  animFrame: number().renderOnly(), // Render-only
+  respawnTimer: number().secret(), // Server-only secret
 });
 
 type PlayerTick = TickView<typeof playerSchema>;
@@ -33,7 +39,8 @@ type PlayerTick = TickView<typeof playerSchema>;
 ## Field Tags
 
 ### `clientAuth()`
-Marks a field as **client-authoritative**. The client owns this value and the server cannot modify it during tick.
+
+Marks a field as **client-authoritative**. The client owns this value and the server cannot modify it during tick. This is a **compile-time constraint** enforced via TypeScript - the server's `TickFn` cannot write to this field.
 
 - **TickView**: Readonly (server cannot modify)
 - **ApplyInputView**: Mutable (client can modify via input)
@@ -41,12 +48,14 @@ Marks a field as **client-authoritative**. The client owns this value and the se
 
 ```typescript
 const playerSchema = schema({
-  x: number().clientAuth(),  // Client controls position
-  y: number().clientAuth(),
+  lookAngle: number().clientAuth(), // Only player input can change this
 });
 ```
 
+**Note:** `clientAuth` does not affect runtime reconciliation. When the client receives server state, all fields use server values as the base for resimulation. The `applyInput` function then restores clientAuth values by replaying local inputs.
+
 ### `secret()`
+
 Marks a field as **server-secret**. Never synced to clients.
 
 - **TickView**: Visible and mutable
@@ -56,11 +65,12 @@ Marks a field as **server-secret**. Never synced to clients.
 ```typescript
 const playerSchema = schema({
   health: number(),
-  respawnTimer: number().secret(),  // Never sent to client
+  respawnTimer: number().secret(), // Never sent to client
 });
 ```
 
 ### `renderOnly()`
+
 Marks a field as **render-only**. Local animation/visual state, not synced.
 
 - **TickView**: Excluded (not visible)
@@ -69,18 +79,19 @@ Marks a field as **render-only**. Local animation/visual state, not synced.
 
 ```typescript
 const playerSchema = schema({
-  animFrame: number().renderOnly(),  // Local animation state
+  animFrame: number().renderOnly(), // Local animation state
 });
 ```
 
 ### `.interpolate(fn)`
-Provides a **custom interpolation function** for smooth updates. Interpolation is the default behavior for non-owned state, but this method lets you customize *how* values are interpolated.
+
+Provides a **custom interpolation function** for smooth updates. Interpolation is the default behavior for non-owned state, but this method lets you customize _how_ values are interpolated.
 
 ```typescript
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 const playerSchema = schema({
-  x: number().interpolate(lerp),  // Custom interpolation
+  x: number().interpolate(lerp), // Custom interpolation
   y: number().interpolate(lerp),
 });
 ```
@@ -89,25 +100,30 @@ Note: This is a configuration method, not a tag. All synced, non-owned state is 
 
 ## Ownership and Prediction
 
-Ownership determines which player "owns" a piece of state for prediction purposes. **Ownership implies prediction**: the owning player's client predicts the object, while other players interpolate toward server state.
+Ownership determines which player "owns" a piece of state for prediction purposes. **Ownership implies prediction**: the owning player's client predicts the entire object, while other players interpolate toward server state.
+
+### Key Principle: Ownership Cascades
+
+When you mark a container as predicted, **everything inside it is predicted** for the owner. This is intentional - if you own a player object, you predict all of its state (position, velocity, inventory, etc.).
 
 ### `.predict('field')` on Schema
 
 Marks a schema as owned by the player whose ID is in the specified field.
 
 ```typescript
-import { schema, number, string } from 'tickframe';
+import { schema, number, string } from "tickframe";
 
 const projectileSchema = schema({
-  ownerId: string(),  // Owner player ID
+  ownerId: string(), // Owner player ID
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
   vy: number(),
-}).predict('ownerId');
+}).predict("ownerId");
 ```
 
 The runtime uses the `ownerId` value to determine:
+
 - **Owner's client**: Predicts this projectile (runs local simulation)
 - **Other clients**: Interpolate toward server state
 
@@ -117,7 +133,7 @@ When map keys ARE player IDs, call `.predict()` with no arguments.
 
 ```typescript
 const gameSchema = schema({
-  players: map(playerSchema).predict(),  // Keys are player IDs
+  players: map(playerSchema).predict(), // Keys are player IDs
 });
 
 // Runtime knows: players.get("player-1") is owned by "player-1"
@@ -134,7 +150,7 @@ const projectileSchema = schema({
 });
 
 const gameSchema = schema({
-  projectiles: map(projectileSchema).predict('ownerId'),
+  projectiles: map(projectileSchema).predict("ownerId"),
 });
 ```
 
@@ -150,7 +166,7 @@ const projectileSchema = schema({
 });
 
 const gameSchema = schema({
-  projectiles: array(projectileSchema).predict('ownerId'),
+  projectiles: array(projectileSchema).predict("ownerId"),
 });
 ```
 
@@ -175,6 +191,7 @@ const gameSchema = schema({
 ```
 
 If `players.get("alice")` is owned by "alice", then:
+
 - `player.position` → owned by alice
 - `player.inventory` → owned by alice
 - `player.inventory.items` → owned by alice
@@ -190,13 +207,15 @@ import {
   map,
   lerp,
   lerpAngle,
-} from 'tickframe';
+} from "tickframe";
 
 // Player schema - stored in predict() map (keys are player IDs)
 const playerSchema = schema({
-  // Input-driven fields (client-authoritative)
-  x: number().interpolate(lerp).clientAuth(),
-  y: number().interpolate(lerp).clientAuth(),
+  // Position - predicted by owner, server-authoritative
+  x: number().interpolate(lerp),
+  y: number().interpolate(lerp),
+
+  // Look angle - client-authoritative (server can't modify in tick)
   angle: number().interpolate(lerpAngle).clientAuth(),
 
   // Server-authoritative fields
@@ -207,17 +226,17 @@ const playerSchema = schema({
 
 // Projectile schema - ownership via .predict('ownerId')
 const projectileSchema = schema({
-  ownerId: string(),  // Owner player ID
+  ownerId: string(), // Owner player ID
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
   vy: number(),
-}).predict('ownerId');
+}).predict("ownerId");
 
 // Game state
 const gameSchema = schema({
-  players: map(playerSchema).predict(),     // Keys are player IDs
-  projectiles: map(projectileSchema),       // Ownership via schema's .predict()
+  players: map(playerSchema).predict(), // Keys are player IDs
+  projectiles: map(projectileSchema), // Ownership via schema's .predict()
   arenaWidth: number(),
   arenaHeight: number(),
 });
@@ -225,20 +244,22 @@ const gameSchema = schema({
 
 ## Runtime Behavior
 
-The ownership tags provide information to the runtime for reconciliation:
-
-### Client Runtime Reconciliation
+### Reconciliation and Resimulation
 
 When the client receives server state:
 
-1. **Query ownership** for each piece of state
-2. **For owned objects** (my state):
-   - Compare server state with local predicted state
-   - If mismatch, resimulate from last confirmed tick
-   - Keep local prediction ahead of server
-3. **For unowned objects** (other players/entities):
-   - Interpolate smoothly toward server state
-   - Use `interpolate()` functions on fields
+1. **Use server state as base** - All fields (including clientAuth) come from server
+2. **Resimulate from server tick to current tick** - Apply all local inputs
+3. **clientAuth fields are restored** - Because `applyInput` sets them when replaying inputs
+
+This is simpler than trying to merge server and local state field-by-field. The server state is always the authoritative base, and resimulation naturally restores the client's predicted values.
+
+### Non-Owned Objects
+
+For objects you don't own, there's no prediction or resimulation:
+
+- Accept server state directly
+- Interpolate smoothly between received states using `interpolate()` functions
 
 ### Runtime Queries
 
@@ -246,7 +267,7 @@ The schema provides runtime properties for querying prediction:
 
 ```typescript
 // Check prediction on a schema
-const hasPrediction = projectileSchema._predictField === 'ownerId';
+const hasPrediction = projectileSchema._predictField === "ownerId";
 
 // Check prediction on a map
 const keysAreOwners = playersMap._predictKeys === true;
@@ -259,11 +280,12 @@ const itemOwnerField = projectilesArray._predictField; // 'ownerId' or undefined
 ## Typed References
 
 ### `id(schema)`
+
 A branded string type referencing an entity in a Map:
 
 ```typescript
 const projectileSchema = schema({
-  ownerId: id(playerSchema),  // Typed reference to a player
+  ownerId: id(playerSchema), // Typed reference to a player
   x: number(),
   y: number(),
 });
@@ -273,54 +295,76 @@ const owner = state.players.get(projectile.ownerId);
 ```
 
 ### `idx(schema)`
+
 A branded number type referencing an entity in an Array:
 
 ```typescript
 const projectileSchema = schema({
-  ownerIdx: idx(playerSchema),  // Index into players array
+  ownerIdx: idx(playerSchema), // Index into players array
 });
 ```
 
 Note: Array indices can become stale. Prefer `id()` with Maps for stable references.
 
-## Future: Customizing Netcode Behavior
+## Future Work
 
-The ownership system determines *what* gets predicted, but games may need control over *how* prediction and synchronization behave. Two distinct concerns:
+### ApplyInputView Mutability (Planned)
 
-### Reconciliation (Owned Objects)
+Currently `ApplyInputView` only allows mutating `clientAuth` fields. However, for prediction to work correctly, **all fields in owned objects should be mutable** during `applyInput`.
+
+The planned change:
+
+- **Current**: Only `clientAuth` fields mutable in `ApplyInputView`
+- **Planned**: All fields mutable within owned context
+
+This would require the view type to know about ownership context, which is challenging in pure TypeScript types. Possible approaches:
+
+1. Add a `PredictView` that makes all fields mutable (used in owned context)
+2. Use type assertions in the interim (document that all fields are mutable in prediction)
+3. Use runtime validation instead of compile-time for prediction mutability
+
+### Customizing Netcode Behavior
+
+Games may need control over _how_ prediction and synchronization behave.
+
+#### Reconciliation (Owned Objects)
 
 When server state differs from local prediction, how should we correct?
 
-| Strategy | Behavior | Use Case |
-|----------|----------|----------|
-| `resimulate` | Roll back to server state, replay inputs | Accurate but can stutter |
-| `blend` | Interpolate from predicted to server over N frames | Smooth but less accurate |
-| `snap` | Immediately jump to server state | Fast-paced, responsive |
+| Strategy     | Behavior                                           | Use Case                 |
+| ------------ | -------------------------------------------------- | ------------------------ |
+| `resimulate` | Roll back to server state, replay inputs           | Accurate but can stutter |
+| `blend`      | Interpolate from predicted to server over N frames | Smooth but less accurate |
+| `snap`       | Immediately jump to server state                   | Fast-paced, responsive   |
 
 Possible API:
+
 ```typescript
 const projectileSchema = schema({
   ownerId: string(),
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
-}).predict('ownerId').reconcile({
-  strategy: 'blend',
-  blendFrames: 3,
-  threshold: 0.5,  // Ignore small drifts
-});
+})
+  .predict("ownerId")
+  .reconcile({
+    strategy: "blend",
+    blendFrames: 3,
+    threshold: 0.5, // Ignore small drifts
+  });
 ```
 
-### Interpolation (Non-Owned Objects)
+#### Interpolation (Non-Owned Objects)
 
-For objects you don't own, there's nothing to "reconcile" - you're just displaying server state. But you may want to customize the display behavior:
+For objects you don't own, customize the display behavior:
 
-| Option | Purpose |
-|--------|---------|
-| `bufferMs` | How far behind realtime to stay (jitter buffer) |
-| `extrapolate` | Predict forward if packets are delayed |
-| `maxExtrapolateMs` | Limit on extrapolation |
+| Option             | Purpose                                         |
+| ------------------ | ----------------------------------------------- |
+| `bufferMs`         | How far behind realtime to stay (jitter buffer) |
+| `extrapolate`      | Predict forward if packets are delayed          |
+| `maxExtrapolateMs` | Limit on extrapolation                          |
 
 Possible API:
+
 ```typescript
 const enemySchema = schema({
   x: number().interpolate(lerp),
@@ -332,17 +376,22 @@ const enemySchema = schema({
 });
 ```
 
-**Key distinction**: Reconciliation handles *corrections to local predictions*. Sync/interpolation handles *displaying received server state*. These are separate concerns that apply to different object types.
+**Key distinction**: Reconciliation handles _corrections to local predictions_. Sync/interpolation handles _displaying received server state_. These are separate concerns that apply to different object types.
 
 ## Summary
 
-| Tag/Method | Purpose | TickView | ApplyInputView | RenderView |
-|------------|---------|----------|----------------|------------|
-| (none) | Normal field | mutable | readonly | readonly |
-| `clientAuth()` | Client owns | readonly | **mutable** | readonly |
-| `secret()` | Server-only | mutable | *excluded* | *excluded* |
-| `renderOnly()` | Local render | *excluded* | *excluded* | **mutable** |
-| `.predict('field')` | Marks ownership | (runtime use) | (runtime use) | (runtime use) |
-| `.predict()` on map | Keys = owners | (runtime use) | (runtime use) | (runtime use) |
+| Tag/Method          | Purpose             | TickView   | ApplyInputView | RenderView  |
+| ------------------- | ------------------- | ---------- | -------------- | ----------- |
+| (none)              | Normal field        | mutable    | readonly       | readonly    |
+| `clientAuth()`      | Server can't modify | readonly   | **mutable**    | readonly    |
+| `secret()`          | Server-only         | mutable    | _excluded_     | _excluded_  |
+| `renderOnly()`      | Local render        | _excluded_ | _excluded_     | **mutable** |
+| `.predict('field')` | Marks ownership     | (runtime)  | (runtime)      | (runtime)   |
+| `.predict()` on map | Keys = owners       | (runtime)  | (runtime)      | (runtime)   |
 
-**Key principle**: Ownership implies prediction. Use `.predict('ownerIdField')` on schemas, arrays, or maps to mark ownership.
+**Key principles**:
+
+1. Ownership (`.predict()`) implies prediction - everything inside is predicted for the owner
+2. `clientAuth()` is a compile-time constraint - server's tick function can't modify it
+3. Reconciliation uses server state as base - resimulation restores predicted values
+4. `clientAuth` should only be used within owned contexts

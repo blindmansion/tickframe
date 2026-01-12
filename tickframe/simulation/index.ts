@@ -6,3 +6,9 @@ export {
   type ResimulateOptions,
   type ResimulateResult,
 } from "./resimulation";
+export {
+  reconcile,
+  type ReconcileContext,
+  type ReconcileOptions,
+  type ReconcileResult,
+} from "./reconciliation";

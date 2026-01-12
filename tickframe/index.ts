@@ -81,3 +81,4 @@ export {
 
 // Buffers
 export { InputBuffer, StateBuffer } from "./buffers";
+export type { InputEntry } from "./buffers";

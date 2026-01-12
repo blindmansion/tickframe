@@ -29,11 +29,11 @@ export const MESSAGE_TYPE_SIZE = 1;
 /** Size of the tick field (4 bytes, uint32) */
 export const TICK_SIZE = 4;
 
-/** Size of the timestamp field in ping/pong (8 bytes, float64) */
+/** Size of the timestamp field (8 bytes, float64) */
 export const TIMESTAMP_SIZE = 8;
 
-/** Total header size for state/input messages: type + tick */
-export const GAME_MESSAGE_HEADER_SIZE = MESSAGE_TYPE_SIZE + TICK_SIZE;
+/** Total header size for state/input messages: type + tick + timestamp */
+export const GAME_MESSAGE_HEADER_SIZE = MESSAGE_TYPE_SIZE + TICK_SIZE + TIMESTAMP_SIZE;
 
 /** Total size of ping/pong messages: type + timestamp */
 export const PING_PONG_SIZE = MESSAGE_TYPE_SIZE + TIMESTAMP_SIZE;
@@ -88,28 +88,32 @@ export class SendBuffer {
 
 /**
  * Write a game message header (STATE or INPUT).
- * Format: [type: uint8][tick: uint32]
+ * Format: [type: uint8][tick: uint32][timestamp: float64]
  */
 export function writeGameHeader(
   view: DataView,
   type: MessageTypeValue,
-  tick: number
+  tick: number,
+  timestamp: number
 ): void {
   view.setUint8(0, type);
   view.setUint32(MESSAGE_TYPE_SIZE, tick, true);
+  view.setFloat64(MESSAGE_TYPE_SIZE + TICK_SIZE, timestamp, true);
 }
 
 /**
  * Read a game message header (STATE or INPUT).
- * Returns the message type and tick number.
+ * Returns the message type, tick number, and timestamp.
  */
 export function readGameHeader(view: DataView): {
   type: MessageTypeValue;
   tick: number;
+  timestamp: number;
 } {
   return {
     type: view.getUint8(0) as MessageTypeValue,
     tick: view.getUint32(MESSAGE_TYPE_SIZE, true),
+    timestamp: view.getFloat64(MESSAGE_TYPE_SIZE + TICK_SIZE, true),
   };
 }
 

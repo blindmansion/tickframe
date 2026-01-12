@@ -9,12 +9,24 @@
 const DEFAULT_CAPACITY = 128;
 
 /**
+ * A stored input entry with tick, timestamp, and the input data.
+ */
+export interface InputEntry<I> {
+  /** The simulation tick this input is for */
+  tick: number;
+  /** The timestamp when this input was generated (client time) */
+  timestamp: number;
+  /** The input data */
+  input: I;
+}
+
+/**
  * A tick-indexed buffer for storing player inputs.
  * Uses a ring buffer internally for O(1) access and fixed memory.
  * Inputs are NOT cloned - they should be treated as immutable.
  */
 export class InputBuffer<I> {
-  private readonly buffer: Array<{ tick: number; input: I } | undefined>;
+  private readonly buffer: Array<InputEntry<I> | undefined>;
   private readonly capacity: number;
 
   private _oldestTick: number | undefined;
@@ -30,8 +42,12 @@ export class InputBuffer<I> {
    * Store an input at the given tick.
    * Inputs are NOT cloned - treat them as immutable after storing.
    * If the buffer is full, the oldest entry is overwritten.
+   *
+   * @param tick - The simulation tick this input is for
+   * @param input - The input data
+   * @param timestamp - The timestamp when this input was generated (client time)
    */
-  set(tick: number, input: I): void {
+  set(tick: number, input: I, timestamp: number): void {
     const index = this.tickToIndex(tick);
     const existing = this.buffer[index];
 
@@ -43,7 +59,7 @@ export class InputBuffer<I> {
     }
 
     // Store the entry (no cloning)
-    this.buffer[index] = { tick, input };
+    this.buffer[index] = { tick, timestamp, input };
 
     // Update bounds
     if (this._oldestTick === undefined || tick < this._oldestTick) {
@@ -79,20 +95,30 @@ export class InputBuffer<I> {
   }
 
   /**
+   * Get the full entry at the given tick, including timestamp.
+   * Returns undefined if no input exists at that tick.
+   */
+  getEntry(tick: number): InputEntry<I> | undefined {
+    const index = this.tickToIndex(tick);
+    const entry = this.buffer[index];
+    if (entry !== undefined && entry.tick === tick) {
+      return entry;
+    }
+    return undefined;
+  }
+
+  /**
    * Get all inputs in the range [fromTick, toTick] inclusive.
    * Returns entries sorted by tick ascending.
    * Useful for resimulation after rollback.
    */
-  getRange(
-    fromTick: number,
-    toTick: number
-  ): Array<{ tick: number; input: I }> {
-    const result: Array<{ tick: number; input: I }> = [];
+  getRange(fromTick: number, toTick: number): Array<InputEntry<I>> {
+    const result: Array<InputEntry<I>> = [];
 
     for (let tick = fromTick; tick <= toTick; tick++) {
       const entry = this.getEntry(tick);
       if (entry !== undefined) {
-        result.push({ tick: entry.tick, input: entry.input });
+        result.push(entry);
       }
     }
 
@@ -138,18 +164,6 @@ export class InputBuffer<I> {
   private tickToIndex(tick: number): number {
     // Handle negative ticks correctly
     return ((tick % this.capacity) + this.capacity) % this.capacity;
-  }
-
-  /**
-   * Get the entry at a tick, or undefined if not present.
-   */
-  private getEntry(tick: number): { tick: number; input: I } | undefined {
-    const index = this.tickToIndex(tick);
-    const entry = this.buffer[index];
-    if (entry !== undefined && entry.tick === tick) {
-      return entry;
-    }
-    return undefined;
   }
 
   /**

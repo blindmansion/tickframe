@@ -74,7 +74,7 @@ describe("gatherInputs", () => {
   it("gathers input from single player", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
     const aliceBuffer = new InputBuffer<TestInput>();
-    aliceBuffer.set(5, { dx: 1, dy: 2 });
+    aliceBuffer.set(5, { dx: 1, dy: 2 }, 1000);
     buffers.set("alice", aliceBuffer);
 
     const inputs = gatherInputs(buffers, 5);
@@ -86,11 +86,11 @@ describe("gatherInputs", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const aliceBuffer = new InputBuffer<TestInput>();
-    aliceBuffer.set(10, { dx: 1, dy: 0 });
+    aliceBuffer.set(10, { dx: 1, dy: 0 }, 1000);
     buffers.set("alice", aliceBuffer);
 
     const bobBuffer = new InputBuffer<TestInput>();
-    bobBuffer.set(10, { dx: 0, dy: 1 });
+    bobBuffer.set(10, { dx: 0, dy: 1 }, 1005);
     buffers.set("bob", bobBuffer);
 
     const inputs = gatherInputs(buffers, 10);
@@ -105,15 +105,15 @@ describe("gatherInputs", () => {
 
     // Add in non-alphabetical order
     const zebra = new InputBuffer<TestInput>();
-    zebra.set(0, { dx: 3, dy: 3 });
+    zebra.set(0, { dx: 3, dy: 3 }, 1000);
     buffers.set("zebra", zebra);
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(0, { dx: 1, dy: 1 });
+    alice.set(0, { dx: 1, dy: 1 }, 1000);
     buffers.set("alice", alice);
 
     const mike = new InputBuffer<TestInput>();
-    mike.set(0, { dx: 2, dy: 2 });
+    mike.set(0, { dx: 2, dy: 2 }, 1000);
     buffers.set("mike", mike);
 
     const inputs = gatherInputs(buffers, 0);
@@ -125,12 +125,12 @@ describe("gatherInputs", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(0, { dx: 1, dy: 1 });
-    alice.set(1, { dx: 2, dy: 2 });
+    alice.set(0, { dx: 1, dy: 1 }, 1000);
+    alice.set(1, { dx: 2, dy: 2 }, 1050);
     buffers.set("alice", alice);
 
     const bob = new InputBuffer<TestInput>();
-    bob.set(1, { dx: 3, dy: 3 }); // Bob only has input at tick 1
+    bob.set(1, { dx: 3, dy: 3 }, 1050); // Bob only has input at tick 1
     buffers.set("bob", bob);
 
     const inputsTick0 = gatherInputs(buffers, 0);
@@ -171,7 +171,7 @@ describe("resimulate", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(0, { dx: 10, dy: 20 });
+    alice.set(0, { dx: 10, dy: 20 }, 1000);
     buffers.set("alice", alice);
 
     const result = resimulate({
@@ -196,9 +196,9 @@ describe("resimulate", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(0, { dx: 1, dy: 0 });
-    alice.set(1, { dx: 1, dy: 0 });
-    alice.set(2, { dx: 1, dy: 0 });
+    alice.set(0, { dx: 1, dy: 0 }, 1000);
+    alice.set(1, { dx: 1, dy: 0 }, 1050);
+    alice.set(2, { dx: 1, dy: 0 }, 1100);
     buffers.set("alice", alice);
 
     const result = resimulate({
@@ -222,8 +222,8 @@ describe("resimulate", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(10, { dx: 5, dy: 5 });
-    alice.set(11, { dx: 5, dy: 5 });
+    alice.set(10, { dx: 5, dy: 5 }, 1500);
+    alice.set(11, { dx: 5, dy: 5 }, 1550);
     buffers.set("alice", alice);
 
     const result = resimulate({
@@ -248,11 +248,11 @@ describe("resimulate", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(0, { dx: 1, dy: 0 });
+    alice.set(0, { dx: 1, dy: 0 }, 1000);
     buffers.set("alice", alice);
 
     const bob = new InputBuffer<TestInput>();
-    bob.set(0, { dx: 0, dy: 1 });
+    bob.set(0, { dx: 0, dy: 1 }, 1005);
     buffers.set("bob", bob);
 
     resimulate({
@@ -297,9 +297,9 @@ describe("resimulate", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const alice = new InputBuffer<TestInput>();
-    alice.set(0, { dx: 1, dy: 0 }); // Input at tick 0
+    alice.set(0, { dx: 1, dy: 0 }, 1000); // Input at tick 0
     // No input at tick 1
-    alice.set(2, { dx: 1, dy: 0 }); // Input at tick 2
+    alice.set(2, { dx: 1, dy: 0 }, 1100); // Input at tick 2
     buffers.set("alice", alice);
 
     resimulate({
@@ -345,7 +345,7 @@ describe("resimulate", () => {
       const buffers = new Map<string, InputBuffer<TestInput>>();
 
       const alice = new InputBuffer<TestInput>();
-      alice.set(0, { dx: 10, dy: 0 });
+      alice.set(0, { dx: 10, dy: 0 }, 1000);
       buffers.set("alice", alice);
 
       const stateSnapshots: number[] = [];
@@ -371,8 +371,8 @@ describe("resimulate", () => {
       const buffers = new Map<string, InputBuffer<TestInput>>();
 
       const alice = new InputBuffer<TestInput>();
-      alice.set(0, { dx: 1, dy: 0 });
-      alice.set(1, { dx: 1, dy: 0 });
+      alice.set(0, { dx: 1, dy: 0 }, 1000);
+      alice.set(1, { dx: 1, dy: 0 }, 1050);
       buffers.set("alice", alice);
 
       const savedStates = new Map<number, TestState>();
@@ -430,28 +430,28 @@ describe("resimulate", () => {
 
       // Order 1: alice, bob, charlie
       const a1 = new InputBuffer<TestInput>();
-      a1.set(0, { dx: 1, dy: 0 });
+      a1.set(0, { dx: 1, dy: 0 }, 1000);
       buffers1.set("alice", a1);
 
       const b1 = new InputBuffer<TestInput>();
-      b1.set(0, { dx: 0, dy: 2 });
+      b1.set(0, { dx: 0, dy: 2 }, 1005);
       buffers1.set("bob", b1);
 
       const c1 = new InputBuffer<TestInput>();
-      c1.set(0, { dx: 0, dy: 0 });
+      c1.set(0, { dx: 0, dy: 0 }, 1010);
       buffers1.set("charlie", c1);
 
       // Order 2: charlie, alice, bob
       const c2 = new InputBuffer<TestInput>();
-      c2.set(0, { dx: 0, dy: 0 });
+      c2.set(0, { dx: 0, dy: 0 }, 1010);
       buffers2.set("charlie", c2);
 
       const a2 = new InputBuffer<TestInput>();
-      a2.set(0, { dx: 1, dy: 0 });
+      a2.set(0, { dx: 1, dy: 0 }, 1000);
       buffers2.set("alice", a2);
 
       const b2 = new InputBuffer<TestInput>();
-      b2.set(0, { dx: 0, dy: 2 });
+      b2.set(0, { dx: 0, dy: 2 }, 1005);
       buffers2.set("bob", b2);
 
       const state1: TestState = { x: 0, y: 0, tickCount: 0 };

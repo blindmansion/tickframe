@@ -1,2 +1,2 @@
-export { InputBuffer } from "./input";
+export { InputBuffer, type InputEntry } from "./input";
 export { StateBuffer } from "./state";

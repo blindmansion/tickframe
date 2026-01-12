@@ -1,5 +1,9 @@
 import { InputBuffer, StateBuffer } from "../buffers";
+import type { Clock } from "../clock";
+import { DEFAULT_CLOCK } from "../clock";
 import { interpolate } from "../simulation/interpolation";
+import { reconcile } from "../simulation/reconciliation";
+import { resimulate } from "../simulation/resimulation";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -92,6 +96,12 @@ export interface ClientRuntimeOptions<
    * Framework-defined runtime options.
    */
   options: RuntimeOptions;
+
+  /**
+   * The clock for timing.
+   * @default DEFAULT_CLOCK
+   */
+  clock?: Clock;
 }
 
 /**
@@ -114,6 +124,7 @@ export class ClientRuntime<
   private readonly inputSchema: I;
   private readonly config: C;
   private readonly options: RuntimeOptions;
+  private readonly clock: Clock;
   readonly playerId: string;
   private readonly applyInputFn: ApplyInputFn<S, Infer<I>, C>;
   private readonly tickFn: TickFn<S, C>;
@@ -140,6 +151,7 @@ export class ClientRuntime<
     this.inputSchema = opts.inputSchema;
     this.config = opts.config;
     this.options = opts.options;
+    this.clock = opts.clock ?? DEFAULT_CLOCK;
     this.playerId = opts.playerId;
     this.applyInputFn = opts.applyInput;
     this.tickFn = opts.tick;
@@ -194,37 +206,91 @@ export class ClientRuntime<
 
   /**
    * Handle incoming state message.
-   * Format: [type: uint8][tick: uint32][state: encoded]
+   * Format: [type: uint8][tick: uint32][timestamp: float64][state: encoded]
    *
    * On the first STATE message, the client initializes its state and tick.
-   * Subsequent STATE messages are stored in the buffer for reconciliation.
+   * Subsequent STATE messages trigger reconciliation and resimulation.
    */
   private handleStateMessage(view: DataView, data: Uint8Array): void {
-    const { tick: serverTick } = readGameHeader(view);
+    const { tick: serverTick, timestamp: serverTimestamp } = readGameHeader(view);
 
     // Decode state starting after full header
-    const { value: state } = this.schema.decode(
+    const { value: serverState } = this.schema.decode(
       view,
       data,
       GAME_MESSAGE_HEADER_SIZE
     );
 
     // Validate the state
-    this.schema.assertValid(state);
+    this.schema.assertValid(serverState);
+
+    // Track the last received server tick and timestamp
+    this._lastServerTick = serverTick;
+    this._lastServerTimestamp = serverTimestamp;
 
     // First STATE message: initialize the client
     if (!this.isReady) {
       this.currentTick = serverTick;
-      this.currState = structuredClone(state);
-      this.prevState = structuredClone(state);
+      this.currState = structuredClone(serverState);
+      this.prevState = structuredClone(serverState);
       this.stateBuffer.clear();
+      this.stateBuffer.save(serverTick, serverState);
+      return;
     }
 
-    // Store the authoritative state for reconciliation
-    this.stateBuffer.save(serverTick, state);
+    // Store the authoritative state
+    this.stateBuffer.save(serverTick, serverState);
 
-    // Track the last received server tick
-    this._lastServerTick = serverTick;
+    // If server tick is in the past relative to our current tick, reconcile
+    if (this.currentTick !== undefined && serverTick < this.currentTick) {
+      this.reconcileAndResimulate(serverTick, serverState);
+    }
+  }
+
+  /**
+   * Reconcile server state with local state and resimulate to current tick.
+   *
+   * This is called when we receive server state for a past tick:
+   * 1. Reconcile: Merge server state with local state based on schema tags
+   *    - clientAuth fields: keep local value
+   *    - predicted fields (owned by us): use server as base
+   *    - everything else: use server value
+   * 2. Resimulate: Re-apply local inputs from serverTick to currentTick
+   * 3. Update: Set the result as our current state
+   */
+  private reconcileAndResimulate(serverTick: number, serverState: Infer<S>): void {
+    if (this.currentTick === undefined || this.currState === undefined) {
+      return;
+    }
+
+    // Step 1: Reconcile - use server state as base for resimulation
+    const { state: reconciledState } = reconcile({
+      schema: this.schema,
+      serverState,
+      context: { playerId: this.playerId },
+    });
+
+    // Step 2: Resimulate from server tick to current tick
+    // This re-applies our local inputs to advance the reconciled state
+    if (serverTick < this.currentTick) {
+      resimulate({
+        applyInputFn: this.applyInputFn,
+        tickFn: this.tickFn,
+        schema: this.schema,
+        inputBuffers: this.inputBuffers,
+        config: this.config,
+        state: reconciledState,
+        fromTick: serverTick,
+        toTick: this.currentTick,
+        onTick: (tick, state) => {
+          // Update state buffer with resimulated states
+          this.stateBuffer.save(tick, state);
+        },
+      });
+    }
+
+    // Step 3: Update current state
+    this.currState = reconciledState;
   }
 
   /**
@@ -236,6 +302,7 @@ export class ClientRuntime<
   }
 
   private _lastServerTick: number | undefined;
+  private _lastServerTimestamp: number | undefined;
   private _lastPongTimestamp: number | undefined;
 
   /**
@@ -282,6 +349,15 @@ export class ClientRuntime<
    */
   get lastServerTick(): number | undefined {
     return this._lastServerTick;
+  }
+
+  /**
+   * Get the server timestamp from the last state message received.
+   * This is the server's clock time when the state was broadcast.
+   * Returns undefined if no state has been received yet.
+   */
+  get lastServerTimestamp(): number | undefined {
+    return this._lastServerTimestamp;
   }
 
   /**
@@ -367,7 +443,7 @@ export class ClientRuntime<
   /**
    * Validate and send player input to the server.
    * Also stores the input in the local player's buffer for rollback.
-   * Message format: [type: uint8][tick: uint32][input: encoded]
+   * Message format: [type: uint8][tick: uint32][timestamp: float64][input: encoded]
    *
    * @param input - The input to send (must match inputSchema).
    * @throws {Error} If called before isReady is true.
@@ -382,10 +458,12 @@ export class ClientRuntime<
 
     this.inputSchema.assertValid(input);
 
+    const timestamp = this.clock.now();
+
     // Store in local player's input buffer
     const localBuffer = this.inputBuffers.get(this.playerId);
     if (localBuffer) {
-      localBuffer.set(this.currentTick, input);
+      localBuffer.set(this.currentTick, input, timestamp);
     }
 
     const inputSize = this.inputSchema.calcSize(input);
@@ -395,7 +473,8 @@ export class ClientRuntime<
     writeGameHeader(
       this.sendBuffer.dataView,
       MessageType.INPUT,
-      this.currentTick
+      this.currentTick,
+      timestamp
     );
 
     const bytesWritten = this.inputSchema.encode(

@@ -225,7 +225,7 @@ describe("InputBuffer Properties", () => {
 
           // Store all inputs
           for (const [tick, input] of entries) {
-            buffer.set(tick, input);
+            buffer.set(tick, input, 1000 + tick * 50);
           }
 
           // Build expected state (last input per tick)
@@ -256,7 +256,7 @@ describe("InputBuffer Properties", () => {
 
           // Store inputs at each tick
           for (const tick of ticks) {
-            buffer.set(tick, { value: tick * 2 });
+            buffer.set(tick, { value: tick * 2 }, 1000 + tick * 50);
           }
 
           // Get range from min to max

@@ -110,6 +110,10 @@ export class TickSynchronizer {
   private _lastPingTimestamp: number | undefined;
   private _sampleCount = 0;
 
+  // Clock offset tracking: serverTime ≈ clientTime + clockOffset
+  private _clockOffset: number | undefined;
+  private _clockOffsetSampleCount = 0;
+
   constructor(options: TickSynchronizerOptions) {
     this.clock = options.clock;
     this.msPerTick = options.msPerTick;
@@ -140,6 +144,22 @@ export class TickSynchronizer {
    */
   get sampleCount(): number {
     return this._sampleCount;
+  }
+
+  /**
+   * The estimated offset between client and server clocks in milliseconds.
+   * serverTime ≈ clientTime + clockOffset
+   * Returns undefined if no clock offset samples have been collected.
+   */
+  get clockOffset(): number | undefined {
+    return this._clockOffset;
+  }
+
+  /**
+   * Number of clock offset samples that have been collected.
+   */
+  get clockOffsetSampleCount(): number {
+    return this._clockOffsetSampleCount;
   }
 
   /**
@@ -256,7 +276,70 @@ export class TickSynchronizer {
   }
 
   /**
-   * Reset all RTT measurements.
+   * Update the clock offset estimate from a server timestamp.
+   *
+   * Call this when receiving a STATE message that includes a server timestamp.
+   * The offset is estimated as: serverTime - clientTime - RTT/2
+   *
+   * This uses the smoothed RTT to estimate one-way latency. The resulting
+   * offset can be used to convert client timestamps to approximate server time.
+   *
+   * @param serverTimestamp - The server's clock time when state was broadcast
+   */
+  onServerTimestamp(serverTimestamp: number): void {
+    const clientNow = this.clock.now();
+
+    // Estimate one-way latency as RTT/2
+    const oneWayLatency = this._smoothedRTT / 2;
+
+    // Server sent at serverTimestamp, we received at clientNow
+    // So: serverTimestamp + oneWayLatency ≈ clientNow (in server time domain)
+    // Therefore: serverTime = clientTime + offset
+    // offset = serverTimestamp - (clientNow - oneWayLatency)
+    const estimatedOffset = serverTimestamp - clientNow + oneWayLatency;
+
+    this._clockOffsetSampleCount++;
+
+    if (this._clockOffset === undefined) {
+      // First sample
+      this._clockOffset = estimatedOffset;
+    } else {
+      // Exponential moving average
+      const alpha = 1 - this.rttSmoothing;
+      this._clockOffset = this.rttSmoothing * this._clockOffset + alpha * estimatedOffset;
+    }
+  }
+
+  /**
+   * Convert a client timestamp to approximate server time.
+   * Returns undefined if no clock offset samples have been collected.
+   *
+   * @param clientTimestamp - A timestamp from the client's clock
+   * @returns The approximate server time, or undefined if clock offset unknown
+   */
+  toServerTime(clientTimestamp: number): number | undefined {
+    if (this._clockOffset === undefined) {
+      return undefined;
+    }
+    return clientTimestamp + this._clockOffset;
+  }
+
+  /**
+   * Convert a server timestamp to approximate client time.
+   * Returns undefined if no clock offset samples have been collected.
+   *
+   * @param serverTimestamp - A timestamp from the server's clock
+   * @returns The approximate client time, or undefined if clock offset unknown
+   */
+  toClientTime(serverTimestamp: number): number | undefined {
+    if (this._clockOffset === undefined) {
+      return undefined;
+    }
+    return serverTimestamp - this._clockOffset;
+  }
+
+  /**
+   * Reset all RTT and clock offset measurements.
    * Useful when reconnecting or when measurements become invalid.
    */
   reset(initialRTT?: number, initialJitter?: number): void {
@@ -265,5 +348,7 @@ export class TickSynchronizer {
     this._sampleCount = 0;
     this._lastPingSentAt = undefined;
     this._lastPingTimestamp = undefined;
+    this._clockOffset = undefined;
+    this._clockOffsetSampleCount = 0;
   }
 }
