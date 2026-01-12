@@ -1,0 +1,11 @@
+{
+  "name": "@demo/games",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./arena": "./arena/index.ts"
+  },
+  "dependencies": {
+    "tickframe": "link:../.."
+  }
+}

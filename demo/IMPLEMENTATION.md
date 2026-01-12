@@ -56,69 +56,69 @@ These are the relevant exports from tickframe that the demo will use. All import
 
 Used by **games**, **server**, and **client**.
 
-| Export                    | Purpose                                              |
-| ------------------------- | ---------------------------------------------------- |
-| `defineGame`              | Define a complete game (schema, tick, render, etc.)  |
-| `toServerDefinition`      | Extract server-only definition from a game           |
-| `toClientDefinition`      | Extract client definition from a game                |
-| `createServerRuntime`     | Factory to create ServerRuntime                      |
-| `createClientRuntime`     | Factory to create ClientRuntime                      |
-| `DEFAULT_RUNTIME_OPTIONS` | Default tick rate, etc.                              |
-| `schema`                  | Schema builder for game state                        |
-| `number`, `boolean`, `string`, `map`, `array`, `nested`, `id`, `idx` | Field type builders |
-| `lerp`, `lerpAngle`, `snap` | Interpolation functions for schema fields          |
+| Export                                                               | Purpose                                             |
+| -------------------------------------------------------------------- | --------------------------------------------------- |
+| `defineGame`                                                         | Define a complete game (schema, tick, render, etc.) |
+| `toServerDefinition`                                                 | Extract server-only definition from a game          |
+| `toClientDefinition`                                                 | Extract client definition from a game               |
+| `createServerRuntime`                                                | Factory to create ServerRuntime                     |
+| `createClientRuntime`                                                | Factory to create ClientRuntime                     |
+| `DEFAULT_RUNTIME_OPTIONS`                                            | Default tick rate, etc.                             |
+| `schema`                                                             | Schema builder for game state                       |
+| `number`, `boolean`, `string`, `map`, `array`, `nested`, `id`, `idx` | Field type builders                                 |
+| `lerp`, `lerpAngle`, `snap`                                          | Interpolation functions for schema fields           |
 
 **Types:**
 
-| Type Export        | Purpose                                    |
-| ------------------ | ------------------------------------------ |
-| `Infer<S>`         | Infer TypeScript type from schema          |
-| `RenderView<S>`    | State type for render function             |
-| `TickView<S>`      | State type for tick function               |
-| `ApplyInputView<S>`| State type for applyInput function         |
-| `RuntimeOptions`   | Tick rate and other runtime config         |
-| `ServerDefinition` | Type of server-side game definition        |
-| `ClientDefinition` | Type of client-side game definition        |
-| `GameDefinition`   | Type of complete game definition           |
+| Type Export         | Purpose                             |
+| ------------------- | ----------------------------------- |
+| `Infer<S>`          | Infer TypeScript type from schema   |
+| `RenderView<S>`     | State type for render function      |
+| `TickView<S>`       | State type for tick function        |
+| `ApplyInputView<S>` | State type for applyInput function  |
+| `RuntimeOptions`    | Tick rate and other runtime config  |
+| `ServerDefinition`  | Type of server-side game definition |
+| `ClientDefinition`  | Type of client-side game definition |
+| `GameDefinition`    | Type of complete game definition    |
 
 ### From `"tickframe/server"`
 
 Used by **server** only.
 
-| Export                     | Purpose                                           |
-| -------------------------- | ------------------------------------------------- |
-| `ServerLoop`               | Drives server tick loop at fixed rate             |
-| `WebSocketServerTransport` | Implements `ServerTransport` for any WS library   |
-| `MapConnectionRegistry`    | Simple Map-based connection registry              |
+| Export                     | Purpose                                         |
+| -------------------------- | ----------------------------------------------- |
+| `ServerLoop`               | Drives server tick loop at fixed rate           |
+| `WebSocketServerTransport` | Implements `ServerTransport` for any WS library |
+| `MapConnectionRegistry`    | Simple Map-based connection registry            |
 
 **Types:**
 
-| Type Export          | Purpose                                     |
-| -------------------- | ------------------------------------------- |
-| `ServerLoopOptions`  | Options for ServerLoop constructor          |
-| `ConnectionRegistry` | Interface for connection lookup             |
-| `WebSocketSend`      | Type for send function in registry          |
+| Type Export          | Purpose                            |
+| -------------------- | ---------------------------------- |
+| `ServerLoopOptions`  | Options for ServerLoop constructor |
+| `ConnectionRegistry` | Interface for connection lookup    |
+| `WebSocketSend`      | Type for send function in registry |
 
 ### From `"tickframe/browser"`
 
 Used by **client** only.
 
-| Export                      | Purpose                                           |
-| --------------------------- | ------------------------------------------------- |
-| `connectToGame`             | High-level: create transport + runtime + loop     |
-| `ClientLoop`                | Drives client tick loop with rAF                  |
-| `WebSocketClientTransport`  | Implements `ClientTransport` for browser WS       |
-| `KeyboardState`             | Simple keyboard state tracker                     |
-| `InputCollector`            | Accumulates input between ticks                   |
+| Export                     | Purpose                                       |
+| -------------------------- | --------------------------------------------- |
+| `connectToGame`            | High-level: create transport + runtime + loop |
+| `ClientLoop`               | Drives client tick loop with rAF              |
+| `WebSocketClientTransport` | Implements `ClientTransport` for browser WS   |
+| `KeyboardState`            | Simple keyboard state tracker                 |
+| `InputCollector`           | Accumulates input between ticks               |
 
 **Types:**
 
-| Type Export           | Purpose                                    |
-| --------------------- | ------------------------------------------ |
-| `GameSession`         | Return type of `connectToGame`             |
-| `ConnectOptions`      | Options for `connectToGame`                |
-| `ClientLoopOptions`   | Options for ClientLoop constructor         |
-| `InputCollectorOptions` | Options for InputCollector constructor   |
+| Type Export             | Purpose                                |
+| ----------------------- | -------------------------------------- |
+| `GameSession`           | Return type of `connectToGame`         |
+| `ConnectOptions`        | Options for `connectToGame`            |
+| `ClientLoopOptions`     | Options for ClientLoop constructor     |
+| `InputCollectorOptions` | Options for InputCollector constructor |
 
 ### Notes
 
@@ -128,7 +128,7 @@ _Export ergonomics notes will go here_
 
 ## Phase 1: Monorepo & Games Registry Setup
 
-### Status: PENDING
+### Status: COMPLETE
 
 ### 1.1 Create workspace root `demo/package.json`
 
@@ -172,7 +172,10 @@ Registry pattern that exports:
 
 ### Notes
 
-_Implementation notes will go here_
+- Used `link:../..` instead of `workspace:*` for tickframe dependency since games is a nested workspace
+- Created `tsconfig.json` for games package with path mappings to resolve tickframe
+- Simplified registry types - let TypeScript infer the full types rather than trying to define a common interface
+- Updated client/server package names to `@demo/client` and `@demo/server` for workspace consistency
 
 ---
 
@@ -558,10 +561,10 @@ demo/
 
 ## Completion Checklist
 
-- [ ] Phase 1: Monorepo & Games Registry
-  - [ ] 1.1 Workspace root package.json
-  - [ ] 1.2 Games package.json
-  - [ ] 1.3 Games registry index.ts
+- [x] Phase 1: Monorepo & Games Registry
+  - [x] 1.1 Workspace root package.json
+  - [x] 1.2 Games package.json
+  - [x] 1.3 Games registry index.ts
 - [ ] Phase 2: Server
   - [ ] 2.1 Server dependencies
   - [ ] 2.2 Room manager

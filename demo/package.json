@@ -1,0 +1,5 @@
+{
+  "name": "tickframe-demo",
+  "private": true,
+  "workspaces": ["games", "server", "client"]
+}
