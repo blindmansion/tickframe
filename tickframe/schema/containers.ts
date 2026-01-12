@@ -26,6 +26,7 @@ export class ArrayField<T, ItemField extends AnyField, Tags extends FieldTags = 
   readonly _kind = "array" as const;
   readonly size = null; // Variable size
   readonly _item: ItemField;
+  readonly _predictField?: string; // Field name on items that holds owner ID
   _interpolate?: InterpolateFn<T[]>;
   _validate?: ValidateFn<T[]>;
   _validateMessage?: string;
@@ -133,6 +134,34 @@ export class ArrayField<T, ItemField extends AnyField, Tags extends FieldTags = 
     clone._tags = { ...this._tags, renderOnly: true };
     return clone;
   }
+
+  /**
+   * Mark array items as owned/predicted by the value of a field on each item.
+   * The specified field should contain a player ID string.
+   * 
+   * Ownership implies prediction: the owning player's client predicts
+   * these items, while other players interpolate toward server state.
+   * 
+   * @param field - The name of the field on each item that holds the owner's player ID
+   * 
+   * @example
+   * ```ts
+   * const projectileSchema = schema({
+   *   ownerId: string(),  // Owner player ID
+   *   x: number().interpolate(lerp),
+   *   y: number().interpolate(lerp),
+   * });
+   * 
+   * const gameSchema = schema({
+   *   projectiles: array(projectileSchema).predict('ownerId'),
+   * });
+   * ```
+   */
+  predict(field: string): ArrayField<T, ItemField, Tags> {
+    const clone = Object.create(this);
+    clone._predictField = field;
+    return clone;
+  }
 }
 
 export function array<F extends AnyField>(
@@ -157,6 +186,8 @@ export class MapField<V, ValueField extends AnyField, Tags extends FieldTags = E
   readonly _kind = "map" as const;
   readonly size = null; // Variable size
   readonly _value: ValueField;
+  readonly _predictKeys?: boolean; // Keys are owner IDs
+  readonly _predictField?: string; // Field name on values that holds owner ID
   _interpolate?: InterpolateFn<Map<string, V>>;
   _validate?: ValidateFn<Map<string, V>>;
   _validateMessage?: string;
@@ -298,27 +329,43 @@ export class MapField<V, ValueField extends AnyField, Tags extends FieldTags = E
   }
 
   /**
-   * Mark this map as owner-keyed (keys are player/owner IDs).
-   * This tells the runtime that map keys ARE owner IDs, enabling:
-   * - Automatic ownership detection (entry key = owner player ID)
-   * - Per-owner prediction (entries are predicted for the owning player)
-   * - Interpolation for other players' entries
+   * Mark map entries as owned/predicted.
+   * 
+   * Two modes:
+   * - `predict()` - Keys are owner IDs (each entry is owned by its key)
+   * - `predict('fieldName')` - Values have a field that holds the owner ID
    * 
    * Ownership implies prediction: the owning player's client predicts
    * entries they own, while other players interpolate toward server state.
    * 
+   * @param field - Optional. The name of the field on each value that holds
+   *                the owner's player ID. If omitted, keys are treated as owner IDs.
+   * 
    * @example
    * ```ts
+   * // Keys are owner IDs (typical for players map)
    * const gameSchema = schema({
-   *   players: map(playerSchema).ownerKeyed(),  // Keys are player IDs
+   *   players: map(playerSchema).predict(),
    * });
-   * 
    * // Runtime knows: players.get("player-1") is owned by "player-1"
+   * 
+   * // Values have an owner ID field (typical for projectiles)
+   * const projectileSchema = schema({
+   *   ownerId: string(),
+   *   x: number(),
+   * });
+   * const gameSchema = schema({
+   *   projectiles: map(projectileSchema).predict('ownerId'),
+   * });
    * ```
    */
-  ownerKeyed(): MapField<V, ValueField, Tags & { ownerKeyed: true }> {
+  predict(field?: string): MapField<V, ValueField, Tags> {
     const clone = Object.create(this);
-    clone._tags = { ...this._tags, ownerKeyed: true };
+    if (field !== undefined) {
+      clone._predictField = field;
+    } else {
+      clone._predictKeys = true;
+    }
     return clone;
   }
 }

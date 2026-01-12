@@ -29,6 +29,7 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   readonly _kind = "object" as const;
   readonly size: number | null;
   readonly _fields: S;
+  readonly _predictField?: string; // Field name that holds owner ID for prediction
   readonly _interpolate?: InterpolateFn<Prettify<InferFields<S>>>;
   readonly _validate?: ValidateFn<Prettify<InferFields<S>>>;
   readonly _validateMessage?: string;
@@ -172,6 +173,35 @@ export class Schema<S extends SchemaFields, Tags extends FieldTags = EmptyTags>
   renderOnly(): Schema<S, Tags & { renderOnly: true }> {
     const clone = Object.create(this);
     clone._tags = { ...this._tags, renderOnly: true };
+    return clone;
+  }
+
+  /**
+   * Mark this schema as owned/predicted by the value of a field.
+   * The specified field should contain a player ID string.
+   * 
+   * Ownership implies prediction: the owning player's client predicts
+   * objects of this schema type, while other players interpolate toward server state.
+   * Ownership cascades to all nested/embedded data.
+   * 
+   * @param field - The name of the field that holds the owner's player ID
+   * 
+   * @example
+   * ```ts
+   * const projectileSchema = schema({
+   *   ownerId: string(),  // Owner player ID
+   *   x: number().interpolate(lerp),
+   *   y: number().interpolate(lerp),
+   *   vx: number(),
+   *   vy: number(),
+   * }).predict('ownerId');
+   * 
+   * // Runtime knows: projectile.ownerId determines who predicts this object
+   * ```
+   */
+  predict(field: string): Schema<S, Tags> {
+    const clone = Object.create(this);
+    clone._predictField = field;
     return clone;
   }
 

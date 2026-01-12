@@ -87,38 +87,71 @@ const playerSchema = schema({
 
 Note: This is a configuration method, not a tag. All synced, non-owned state is interpolated by default.
 
-## Ownership Tags
+## Ownership and Prediction
 
 Ownership determines which player "owns" a piece of state for prediction purposes. **Ownership implies prediction**: the owning player's client predicts the object, while other players interpolate toward server state.
 
-### `ownerId()`
-A field that holds the player ID of the owner. Marks the containing object as owned.
+### `.predict('field')` on Schema
+
+Marks a schema as owned by the player whose ID is in the specified field.
 
 ```typescript
-import { schema, number, ownerId } from 'tickframe';
+import { schema, number, string } from 'tickframe';
 
 const projectileSchema = schema({
-  ownerId: ownerId(),  // This projectile is owned by this player
+  ownerId: string(),  // Owner player ID
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
   vy: number(),
-});
+}).predict('ownerId');
 ```
 
 The runtime uses the `ownerId` value to determine:
 - **Owner's client**: Predicts this projectile (runs local simulation)
 - **Other clients**: Interpolate toward server state
 
-### `ownerKeyed()`
-Marks a Map as having player IDs as keys. Each entry is owned by its key.
+### `.predict()` on Map (keys are owner IDs)
+
+When map keys ARE player IDs, call `.predict()` with no arguments.
 
 ```typescript
 const gameSchema = schema({
-  players: map(playerSchema).ownerKeyed(),  // Keys ARE player IDs
+  players: map(playerSchema).predict(),  // Keys are player IDs
 });
 
 // Runtime knows: players.get("player-1") is owned by "player-1"
+```
+
+### `.predict('field')` on Map (values have owner field)
+
+When map values contain an owner ID field, specify the field name.
+
+```typescript
+const projectileSchema = schema({
+  ownerId: string(),
+  x: number(),
+});
+
+const gameSchema = schema({
+  projectiles: map(projectileSchema).predict('ownerId'),
+});
+```
+
+### `.predict('field')` on Array
+
+Arrays can also have predicted items when items contain an owner ID field.
+
+```typescript
+const projectileSchema = schema({
+  ownerId: string(),
+  x: number().interpolate(lerp),
+  y: number().interpolate(lerp),
+});
+
+const gameSchema = schema({
+  projectiles: array(projectileSchema).predict('ownerId'),
+});
 ```
 
 ## Ownership Cascading
@@ -137,7 +170,7 @@ const playerSchema = schema({
 });
 
 const gameSchema = schema({
-  players: map(playerSchema).ownerKeyed(),
+  players: map(playerSchema).predict(),
 });
 ```
 
@@ -153,13 +186,13 @@ import {
   schema,
   number,
   boolean,
+  string,
   map,
-  ownerId,
   lerp,
   lerpAngle,
 } from 'tickframe';
 
-// Player schema - stored in ownerKeyed map
+// Player schema - stored in predict() map (keys are player IDs)
 const playerSchema = schema({
   // Input-driven fields (client-authoritative)
   x: number().interpolate(lerp).clientAuth(),
@@ -172,19 +205,19 @@ const playerSchema = schema({
   alive: boolean(),
 });
 
-// Projectile schema - ownership via ownerId field
+// Projectile schema - ownership via .predict('ownerId')
 const projectileSchema = schema({
-  ownerId: ownerId(),  // Marks ownership
+  ownerId: string(),  // Owner player ID
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
   vy: number(),
-});
+}).predict('ownerId');
 
 // Game state
 const gameSchema = schema({
-  players: map(playerSchema).ownerKeyed(),  // Keys are player IDs
-  projectiles: map(projectileSchema),        // Ownership via ownerId field
+  players: map(playerSchema).predict(),     // Keys are player IDs
+  projectiles: map(projectileSchema),       // Ownership via schema's .predict()
   arenaWidth: number(),
   arenaHeight: number(),
 });
@@ -207,22 +240,20 @@ When the client receives server state:
    - Interpolate smoothly toward server state
    - Use `interpolate()` functions on fields
 
-### Tag Runtime Queries
+### Runtime Queries
 
-The schema provides runtime methods for querying tags:
+The schema provides runtime properties for querying prediction:
 
 ```typescript
-// Get all fields with a specific tag
-const clientAuthFields = playerSchema.getFieldsByTag('clientAuth');
-// ["angle", "x", "y"]
+// Check prediction on a schema
+const hasPrediction = projectileSchema._predictField === 'ownerId';
 
-// Get tags for a specific field
-const xTags = playerSchema.getFieldTags('x');
-// { clientAuth: true }
+// Check prediction on a map
+const keysAreOwners = playersMap._predictKeys === true;
+const valueOwnerField = projectilesMap._predictField; // 'ownerId' or undefined
 
-// Check for ownership markers (for runtime use)
-const hasOwner = field._tags.isOwnerId === true;
-const isOwnerKeyed = mapField._tags.ownerKeyed === true;
+// Check prediction on an array
+const itemOwnerField = projectilesArray._predictField; // 'ownerId' or undefined
 ```
 
 ## Typed References
@@ -269,10 +300,10 @@ When server state differs from local prediction, how should we correct?
 Possible API:
 ```typescript
 const projectileSchema = schema({
-  ownerId: ownerId(),
+  ownerId: string(),
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
-}).reconcile({
+}).predict('ownerId').reconcile({
   strategy: 'blend',
   blendFrames: 3,
   threshold: 0.5,  // Ignore small drifts
@@ -305,13 +336,13 @@ const enemySchema = schema({
 
 ## Summary
 
-| Tag | Purpose | TickView | ApplyInputView | RenderView |
-|-----|---------|----------|----------------|------------|
+| Tag/Method | Purpose | TickView | ApplyInputView | RenderView |
+|------------|---------|----------|----------------|------------|
 | (none) | Normal field | mutable | readonly | readonly |
 | `clientAuth()` | Client owns | readonly | **mutable** | readonly |
 | `secret()` | Server-only | mutable | *excluded* | *excluded* |
 | `renderOnly()` | Local render | *excluded* | *excluded* | **mutable** |
-| `ownerId()` | Marks ownership | (runtime use) | (runtime use) | (runtime use) |
-| `ownerKeyed()` | Map keys = owners | (runtime use) | (runtime use) | (runtime use) |
+| `.predict('field')` | Marks ownership | (runtime use) | (runtime use) | (runtime use) |
+| `.predict()` on map | Keys = owners | (runtime use) | (runtime use) | (runtime use) |
 
-**Key principle**: Ownership implies prediction. Use `ownerId()` on objects with explicit owners, and `ownerKeyed()` on maps where keys are player IDs.
+**Key principle**: Ownership implies prediction. Use `.predict('ownerIdField')` on schemas, arrays, or maps to mark ownership.

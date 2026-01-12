@@ -6,6 +6,7 @@ import {
   number,
   schema,
   type TickFn,
+  type ApplyInputFn,
 } from "tickframe";
 
 // =============================================================================
@@ -19,25 +20,31 @@ interface TestInput {
 }
 
 // Simple state schema
+// x and y are clientAuth since they're modified by inputs
 const testStateSchema = schema({
-  x: number(),
-  y: number(),
+  x: number().clientAuth(),
+  y: number().clientAuth(),
   tickCount: number(),
 });
 
 type TestState = { x: number; y: number; tickCount: number };
 
-// Simple tick function: applies inputs and increments tickCount
-const testTickFn: TickFn<TestState, TestInput, object> = (
+// Apply input function: applies player movement
+const testApplyInputFn: ApplyInputFn<typeof testStateSchema, TestInput, object> = (
+  _playerId,
+  input,
+  state
+) => {
+  state.x += input.dx;
+  state.y += input.dy;
+};
+
+// Simple tick function: increments tickCount
+const testTickFn: TickFn<typeof testStateSchema, object> = (
   _tick,
   state,
-  inputs,
   _config
 ) => {
-  for (const { input } of inputs) {
-    state.x += input.dx;
-    state.y += input.dy;
-  }
   state.tickCount++;
 };
 
@@ -145,6 +152,7 @@ describe("resimulate", () => {
     const buffers = new Map<string, InputBuffer<TestInput>>();
 
     const result = resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -167,6 +175,7 @@ describe("resimulate", () => {
     buffers.set("alice", alice);
 
     const result = resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -193,6 +202,7 @@ describe("resimulate", () => {
     buffers.set("alice", alice);
 
     const result = resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -217,6 +227,7 @@ describe("resimulate", () => {
     buffers.set("alice", alice);
 
     const result = resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -245,6 +256,7 @@ describe("resimulate", () => {
     buffers.set("bob", bob);
 
     resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -264,6 +276,7 @@ describe("resimulate", () => {
     buffers.set("alice", new InputBuffer<TestInput>());
 
     const result = resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -290,6 +303,7 @@ describe("resimulate", () => {
     buffers.set("alice", alice);
 
     resimulate({
+      applyInputFn: testApplyInputFn,
       tickFn: testTickFn,
       schema: testStateSchema,
       inputBuffers: buffers,
@@ -312,6 +326,7 @@ describe("resimulate", () => {
       const ticksCalled: number[] = [];
 
       resimulate({
+        applyInputFn: testApplyInputFn,
         tickFn: testTickFn,
         schema: testStateSchema,
         inputBuffers: buffers,
@@ -336,6 +351,7 @@ describe("resimulate", () => {
       const stateSnapshots: number[] = [];
 
       resimulate({
+        applyInputFn: testApplyInputFn,
         tickFn: testTickFn,
         schema: testStateSchema,
         inputBuffers: buffers,
@@ -362,6 +378,7 @@ describe("resimulate", () => {
       const savedStates = new Map<number, TestState>();
 
       resimulate({
+        applyInputFn: testApplyInputFn,
         tickFn: testTickFn,
         schema: testStateSchema,
         inputBuffers: buffers,
@@ -379,7 +396,7 @@ describe("resimulate", () => {
 
   describe("validation", () => {
     it("throws ValidationError for invalid state produced by tickFn", () => {
-      const brokenTickFn: TickFn<TestState, TestInput, object> = (
+      const brokenTickFn: TickFn<typeof testStateSchema, object> = (
         _tick,
         state
       ) => {
@@ -392,6 +409,7 @@ describe("resimulate", () => {
 
       expect(() =>
         resimulate({
+          applyInputFn: testApplyInputFn,
           tickFn: brokenTickFn,
           schema: testStateSchema,
           inputBuffers: buffers,
@@ -440,6 +458,7 @@ describe("resimulate", () => {
       const state2: TestState = { x: 0, y: 0, tickCount: 0 };
 
       resimulate({
+        applyInputFn: testApplyInputFn,
         tickFn: testTickFn,
         schema: testStateSchema,
         inputBuffers: buffers1,
@@ -450,6 +469,7 @@ describe("resimulate", () => {
       });
 
       resimulate({
+        applyInputFn: testApplyInputFn,
         tickFn: testTickFn,
         schema: testStateSchema,
         inputBuffers: buffers2,

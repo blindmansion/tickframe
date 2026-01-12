@@ -8,11 +8,9 @@
  * - `clientAuth`: Client is authoritative - server cannot modify in tick
  * - `secret`: Server-only, never synced to clients
  * - `renderOnly`: Only visible/mutable in render loop, not synced
- * - `ownerKeyed`: Map keys are player IDs (for ownership/prediction)
- * - `isOwnerId`: This field holds a player ID for ownership tracking
  *
- * Ownership implies prediction: objects with an `ownerId()` field or inside
- * an `.ownerKeyed()` map are predicted for the owning player, interpolated for others.
+ * Ownership (via `.predict()`) implies prediction: the owning player's client
+ * predicts the object, while other players interpolate toward server state.
  * 
  * Interpolation is the default behavior for non-owned state. Use `.interpolate(fn)`
  * on fields to customize how interpolation is performed.
@@ -21,8 +19,6 @@ export type FieldTags = {
   clientAuth?: true;
   secret?: true;
   renderOnly?: true;
-  ownerKeyed?: true;
-  isOwnerId?: true;
 };
 
 /** Empty tags - the default for untagged fields */

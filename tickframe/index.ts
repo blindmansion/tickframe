@@ -7,7 +7,6 @@ export {
   map,
   nested,
   number,
-  ownerId,
   schema,
   Schema,
   string,

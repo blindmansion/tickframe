@@ -8,8 +8,8 @@ import {
   schema,
   number,
   boolean,
+  string,
   map,
-  ownerId,
   lerp,
   lerpAngle,
   type Infer,
@@ -37,27 +37,27 @@ export const playerSchema = schema({
 // Projectile Schema
 // =============================================================================
 
-// The ownerId() field marks ownership - the runtime knows this object
-// belongs to the player with that ID. Ownership implies prediction:
+// The .predict('ownerId') marks this schema as owned by the player
+// whose ID is in the 'ownerId' field. Ownership implies prediction:
 // - Owner's client: predicts this projectile
 // - Other clients: interpolate toward server state
 export const projectileSchema = schema({
-  ownerId: ownerId(), // Marks ownership for prediction
+  ownerId: string(), // Owner player ID
   x: number().interpolate(lerp),
   y: number().interpolate(lerp),
   vx: number(),
   vy: number(),
-});
+}).predict("ownerId");
 
 // =============================================================================
 // Game State Schema
 // =============================================================================
 
 export const gameSchema = schema({
-  // ownerKeyed() tells runtime that map keys ARE player IDs
+  // .predict() tells runtime that map keys ARE player IDs
   // This enables automatic ownership detection for prediction
-  players: map(playerSchema).ownerKeyed(),
-  projectiles: map(projectileSchema), // Ownership via ownerId() in projectileSchema
+  players: map(playerSchema).predict(),
+  projectiles: map(projectileSchema), // Ownership via .predict('ownerId') in projectileSchema
   arenaWidth: number(),
   arenaHeight: number(),
 });
