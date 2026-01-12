@@ -8,7 +8,9 @@ export {
 } from "./resimulation";
 export {
   reconcile,
+  restoreNonOwned,
   type ReconcileContext,
   type ReconcileOptions,
   type ReconcileResult,
+  type RestoreNonOwnedOptions,
 } from "./reconciliation";

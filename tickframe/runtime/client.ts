@@ -2,7 +2,7 @@ import { InputBuffer, StateBuffer } from "../buffers";
 import type { Clock } from "../clock";
 import { DEFAULT_CLOCK } from "../clock";
 import { interpolate } from "../simulation/interpolation";
-import { reconcile } from "../simulation/reconciliation";
+import { reconcile, restoreNonOwned } from "../simulation/reconciliation";
 import { resimulate } from "../simulation/resimulation";
 import {
   MessageType,
@@ -140,6 +140,10 @@ export class ClientRuntime<
   private prevState: Infer<S> | undefined;
   private currState: Infer<S> | undefined;
 
+  // Last received server state - used as reference for non-owned objects
+  // After running tick(), non-owned objects are restored to these values
+  private lastServerState: Infer<S> | undefined;
+
   // State history for rollback/reconciliation
   private readonly stateBuffer: StateBuffer<Infer<S>>;
 
@@ -228,6 +232,9 @@ export class ClientRuntime<
     this._lastServerTick = serverTick;
     this._lastServerTimestamp = serverTimestamp;
 
+    // Store server state for non-owned object reference
+    this.lastServerState = structuredClone(serverState);
+
     // First STATE message: initialize the client
     if (!this.isReady) {
       this.currentTick = serverTick;
@@ -251,12 +258,10 @@ export class ClientRuntime<
    * Reconcile server state with local state and resimulate to current tick.
    *
    * This is called when we receive server state for a past tick:
-   * 1. Reconcile: Merge server state with local state based on schema tags
-   *    - clientAuth fields: keep local value
-   *    - predicted fields (owned by us): use server as base
-   *    - everything else: use server value
+   * 1. Reconcile: Use server state as base for resimulation
    * 2. Resimulate: Re-apply local inputs from serverTick to currentTick
-   * 3. Update: Set the result as our current state
+   * 3. Restore: Reset non-owned objects to server state (they may have drifted)
+   * 4. Update: Set the result as our current state
    */
   private reconcileAndResimulate(serverTick: number, serverState: Infer<S>): void {
     if (this.currentTick === undefined || this.currState === undefined) {
@@ -289,7 +294,17 @@ export class ClientRuntime<
       });
     }
 
-    // Step 3: Update current state
+    // Step 3: Restore non-owned objects to server state
+    // During resimulation, non-owned objects may have drifted since we don't have their inputs.
+    // Reset them to the server's authoritative values.
+    restoreNonOwned({
+      schema: this.schema,
+      target: reconciledState,
+      source: serverState,
+      playerId: this.playerId,
+    });
+
+    // Step 4: Update current state
     this.currState = reconciledState;
   }
 
@@ -371,7 +386,10 @@ export class ClientRuntime<
 
   /**
    * Advance the simulation by one tick.
-   * Applies inputs, runs the tick function, saves state to buffer for potential rollback.
+   * Applies inputs, runs the tick function, restores non-owned state, saves to buffer.
+   *
+   * For owned objects: predicted based on local inputs.
+   * For non-owned objects: restored to last known server state after tick runs.
    *
    * @throws {Error} If called before isReady is true.
    * @throws {ValidationError} If the tick function produces invalid state.
@@ -380,7 +398,8 @@ export class ClientRuntime<
     if (
       this.currentTick === undefined ||
       this.currState === undefined ||
-      this.prevState === undefined
+      this.prevState === undefined ||
+      this.lastServerState === undefined
     ) {
       throw new Error(
         "ClientRuntime.doTick() called before receiving initial state. Check isReady first."
@@ -409,6 +428,16 @@ export class ClientRuntime<
     // Cast to TickView - at runtime the underlying state is the same object
     this.tickFn(this.currentTick, this.currState as Parameters<TickFn<S, C>>[1], this.config);
     this.schema.assertValid(this.currState);
+
+    // Restore non-owned objects to server state
+    // The tick function may have modified non-owned objects, but we don't have their inputs
+    // so those predictions are unreliable. Reset them to the last known server values.
+    restoreNonOwned({
+      schema: this.schema,
+      target: this.currState,
+      source: this.lastServerState,
+      playerId: this.playerId,
+    });
 
     // Save state to buffer for rollback/reconciliation
     this.stateBuffer.save(this.currentTick, this.currState);
