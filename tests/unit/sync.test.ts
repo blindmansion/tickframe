@@ -243,9 +243,10 @@ describe("TickSynchronizer", () => {
       });
 
       // ticksAhead = 1 (from RTT) + 2 (buffer) = 3
-      // Target = serverTick + 3
-      expect(sync.getTargetTick(10)).toBe(13);
-      expect(sync.getTargetTick(100)).toBe(103);
+      // lastServerTick is stale by ~one-way (RTT/2) => 50ms => 1 tick
+      // Target = serverTick + ticksInTransit + ticksAhead = serverTick + 1 + 3
+      expect(sync.getTargetTick(10)).toBe(14);
+      expect(sync.getTargetTick(100)).toBe(104);
     });
   });
 
@@ -270,13 +271,14 @@ describe("TickSynchronizer", () => {
       });
 
       // ticksAhead = 1
-      // serverTick = 10, target = 11
-      // currentTick = 8, need to catch up by 3
+      // ticksInTransit = 1
+      // serverTick = 10, target = 12
+      // currentTick = 8, need to catch up by 4
       const result = sync.getTicksToRun(8, 10);
 
-      expect(result.targetTick).toBe(11);
-      expect(result.tickDelta).toBe(3);
-      expect(result.ticksToRun).toBe(3);
+      expect(result.targetTick).toBe(12);
+      expect(result.tickDelta).toBe(4);
+      expect(result.ticksToRun).toBe(4);
     });
 
     it("caps catch-up ticks to maxTicksPerFrame", () => {
@@ -294,7 +296,7 @@ describe("TickSynchronizer", () => {
       const result = sync.getTicksToRun(0, 10);
 
       expect(result.ticksToRun).toBe(3);
-      expect(result.tickDelta).toBe(11); // Still reports full delta
+      expect(result.tickDelta).toBe(12); // Still reports full delta
     });
 
     it("returns 0 ticks when way ahead", () => {
@@ -307,12 +309,12 @@ describe("TickSynchronizer", () => {
         bufferTicks: 0,
       });
 
-      // ticksAhead = 1, target = 11
-      // currentTick = 20, we're 9 ticks ahead
+      // ticksAhead = 1, ticksInTransit = 1, target = 12
+      // currentTick = 20, we're 8 ticks ahead
       const result = sync.getTicksToRun(20, 10);
 
       expect(result.ticksToRun).toBe(0);
-      expect(result.tickDelta).toBe(-9);
+      expect(result.tickDelta).toBe(-8);
     });
 
     it("returns 1 tick when on target", () => {
@@ -325,9 +327,9 @@ describe("TickSynchronizer", () => {
         bufferTicks: 0,
       });
 
-      // ticksAhead = 1, target = 11
-      // currentTick = 11, we're exactly on target
-      const result = sync.getTicksToRun(11, 10);
+      // ticksAhead = 1, ticksInTransit = 1, target = 12
+      // currentTick = 12, we're exactly on target
+      const result = sync.getTicksToRun(12, 10);
 
       expect(result.ticksToRun).toBe(1);
       expect(result.tickDelta).toBe(0);
@@ -343,9 +345,9 @@ describe("TickSynchronizer", () => {
         bufferTicks: 0,
       });
 
-      // ticksAhead = 1, target = 11
-      // currentTick = 12, we're 1 tick ahead (delta = -1)
-      const result = sync.getTicksToRun(12, 10);
+      // ticksAhead = 1, ticksInTransit = 1, target = 12
+      // currentTick = 13, we're 1 tick ahead (delta = -1)
+      const result = sync.getTicksToRun(13, 10);
 
       expect(result.ticksToRun).toBe(1);
       expect(result.tickDelta).toBe(-1);
@@ -451,13 +453,15 @@ describe("TickSynchronizer", () => {
 
       expect(sync.smoothedRTT).toBe(80);
 
-      // ticksAhead = ceil(40/50) + 1 = 1 + 1 = 2
+      // one-way=40ms => ticksInTransit=ceil(40/50)=1
+      // ticksAhead = ceil((40 + jitter)/50) + bufferTicks
+      // First sample jitter ≈ 8ms, so ticksAhead = ceil(48/50) + 1 = 2
 
-      // Server is at tick 10, client should be at 12
+      // Server is at tick 10, client should be at 13
       serverTick = 10;
       const result = sync.getTicksToRun(clientTick, serverTick);
 
-      expect(result.targetTick).toBe(12);
+      expect(result.targetTick).toBe(13);
       expect(result.ticksToRun).toBe(5); // maxTicksPerFrame caps it
 
       // Simulate catching up
@@ -474,9 +478,9 @@ describe("TickSynchronizer", () => {
         clientTick++;
       }
 
-      // Now client is at 10, need 2 more to reach target 12
+      // Now client is at 10, need 3 more to reach target 13
       const result3 = sync.getTicksToRun(clientTick, serverTick);
-      expect(result3.ticksToRun).toBe(2);
+      expect(result3.ticksToRun).toBe(3);
     });
   });
 });

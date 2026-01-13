@@ -28,7 +28,7 @@ export const SIMULATED_LATENCY = {
   /** Mean one-way latency in milliseconds (0 = disabled) */
   latencyMs: 50,
   /** Standard deviation (jitter) in milliseconds */
-  jitterMs: 5,
+  jitterMs: 10,
   /** Packet loss rate from 0 to 1 (e.g., 0.02 = 2%) */
   packetLossRate: 0,
   /** Packet duplication rate from 0 to 1 (e.g., 0.01 = 1%) */

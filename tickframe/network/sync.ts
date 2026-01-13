@@ -217,7 +217,18 @@ export class TickSynchronizer {
    * @param lastServerTick - The most recent tick received from the server
    */
   getTargetTick(lastServerTick: number): number {
-    return lastServerTick + this.getTicksAhead();
+    // `lastServerTick` is the tick value from the last STATE message we received,
+    // which is inherently stale by roughly one-way latency (RTT/2).
+    //
+    // To stay *ahead* of the server (so inputs for tick N arrive before the
+    // server simulates tick N), we need to account for:
+    // - the staleness of the server tick we observe (~one-way)
+    // - the desired lead over the server (~one-way + jitter + buffer)
+    //
+    // Approximation: server is ahead of lastServerTick by ~one-way latency.
+    const oneWayMs = this._smoothedRTT / 2;
+    const ticksInTransit = Math.ceil(oneWayMs / this.msPerTick);
+    return lastServerTick + ticksInTransit + this.getTicksAhead();
   }
 
   /**
