@@ -19,7 +19,7 @@ export function HomePage() {
   });
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-zinc-950 via-zinc-900 to-zinc-950">
+    <div className="min-h-screen bg-linear-to-br from-zinc-950 via-zinc-900 to-zinc-950">
       {/* Header */}
       <header className="border-b border-zinc-800/50 bg-black/30 backdrop-blur-md sticky top-0 z-10">
         <div className="max-w-5xl mx-auto px-6 py-4">
