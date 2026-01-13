@@ -21,8 +21,10 @@ export const wsHandler = new Elysia()
     }),
 
     open(ws) {
+      console.log(`[WS] Connection opened!`);
       const { gameId, roomId } = ws.data.params;
       const { playerId } = ws.data.query;
+      console.log(`[WS] Params: gameId=${gameId}, roomId=${roomId}, playerId=${playerId}`);
 
       // Validate game exists
       if (!(gameId in games)) {
@@ -46,12 +48,15 @@ export const wsHandler = new Elysia()
         return;
       }
 
-      // Register connection
+      // Register connection - send as Buffer to ensure binary transmission
       room.registry.register(playerId, (data) => {
-        ws.send(data);
+        // Ensure we send as binary (Buffer) not text
+        // Data is Uint8Array, convert to Buffer for proper binary transmission
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+        ws.send(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
       });
 
-      console.log(`[WS] Player ${playerId} connected to ${gameId}:${roomId}`);
+      console.log(`[WS] Player ${playerId} connected to ${gameId}:${roomId}, registry size: ${room.registry.size}`);
     },
 
     message(ws, message) {

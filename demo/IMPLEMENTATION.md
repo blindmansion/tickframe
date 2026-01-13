@@ -2,7 +2,7 @@
 
 This document outlines the implementation plan for the full-stack tickframe demo application.
 
-## Status: PENDING
+## Status: COMPLETE ✅ - All Phases Done
 
 ---
 
@@ -287,7 +287,7 @@ All endpoints typed with Eden for client consumption.
 
 ## Phase 3: Client Implementation
 
-### Status: PENDING
+### Status: COMPLETE ✅
 
 ### 3.1 Install dependencies
 
@@ -452,13 +452,21 @@ Minimal HUD:
 
 ### Notes
 
-_Implementation notes will go here_
+### Implementation Notes
+
+- Used plain `fetch` instead of Eden for API calls - simpler to debug and understand
+- **Critical fix**: Elysia WebSocket sends `Uint8Array` as text by default. Must wrap in `Buffer.from(data)` to send as binary
+- Vite requires explicit path aliases in `vite.config.ts` for monorepo workspace dependencies (`tickframe`, `tickframe/browser`, `@demo/games`)
+- Also aliased `react` and `react-dom` to ensure single instance (prevents "Invalid hook call" errors in monorepo)
+- React StrictMode causes double effect execution in development - expected behavior, causes duplicate WebSocket connections
+- `ClientRuntime.getState()` returns current state (not `getInterpolatedState` which doesn't exist)
+- Canvas DPR scaling requires `ctx.setTransform(1,0,0,1,0,0)` reset before applying scale to prevent cumulative scaling on resize
 
 ---
 
 ## Phase 4: Integration & Polish
 
-### Status: PENDING
+### Status: COMPLETE ✅ (completed during Phase 3)
 
 ### 4.1 Join Flow
 
@@ -496,9 +504,14 @@ Pass to join endpoint as query params. Server only applies on room creation.
 - Disconnect → update store, show reconnect option
 - Invalid game/room → show message
 
-### Notes
+### Implementation Notes
 
-_Implementation notes will go here_
+- All Phase 4 items were naturally completed during Phase 3 implementation
+- Join flow works end-to-end: HTTP join → WebSocket connect → binary traffic
+- Canvas sizing with DPR support implemented in GameCanvas
+- Config override parsing implemented via URL query params
+- Basic error handling in place (connection errors, join failures)
+- RTT tracking placeholder added - tickframe doesn't expose RTT from transport yet (TODO for tickframe itself)
 
 ---
 
@@ -538,7 +551,7 @@ demo/
     └── src/
         ├── main.tsx                # App entry, providers
         ├── router.tsx              # Route definitions
-        ├── api.ts                  # Eden treaty client
+        ├── api.ts                  # Plain fetch API client (simpler than Eden)
         ├── index.css               # Tailwind
         ├── routes/
         │   ├── home.tsx            # Game/room list
@@ -576,20 +589,95 @@ demo/
   - [x] 2.3 HTTP join endpoint
   - [x] 2.4 WebSocket handler
   - [x] 2.5 HTTP endpoints (list games, rooms)
-- [ ] Phase 3: Client
-  - [ ] 3.1 Install dependencies
-  - [ ] 3.2 Configure Tailwind
-  - [ ] 3.3 TanStack Router setup
-  - [ ] 3.4 API client (Eden)
-  - [ ] 3.5 Home page
-  - [ ] 3.6 Game page
-  - [ ] 3.7 Zustand store
-  - [ ] 3.8 Mouse input hook
-  - [ ] 3.9 Game session hook
-  - [ ] 3.10 GameCanvas component
-  - [ ] 3.11 GameOverlay component
-- [ ] Phase 4: Integration
-  - [ ] 4.1 Join flow end-to-end
-  - [ ] 4.2 Canvas sizing
-  - [ ] 4.3 Config override parsing
-  - [ ] 4.4 Error handling
+- [x] Phase 3: Client
+  - [x] 3.1 Install dependencies
+  - [x] 3.2 Configure Tailwind
+  - [x] 3.3 TanStack Router setup
+  - [x] 3.4 API client (plain fetch instead of Eden - simpler)
+  - [x] 3.5 Home page
+  - [x] 3.6 Game page
+  - [x] 3.7 Zustand store
+  - [x] 3.8 Mouse input hook
+  - [x] 3.9 Game session hook
+  - [x] 3.10 GameCanvas component
+  - [x] 3.11 GameOverlay component
+- [x] Phase 4: Integration
+  - [x] 4.1 Join flow end-to-end
+  - [x] 4.2 Canvas sizing
+  - [x] 4.3 Config override parsing
+  - [x] 4.4 Error handling
+
+---
+
+## Key Learnings & Gotchas
+
+### Elysia/Bun WebSocket Binary Transmission
+
+**Problem**: Elysia's `ws.send(Uint8Array)` sends data as text, not binary. The client receives string messages which are ignored by tickframe's transport (expects ArrayBuffer).
+
+**Solution**: Wrap in Buffer:
+
+```typescript
+ws.send(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+```
+
+### Vite Monorepo Path Aliases
+
+Vite doesn't automatically resolve workspace packages. Must add explicit aliases in `vite.config.ts`:
+
+```typescript
+resolve: {
+  alias: {
+    "tickframe": path.resolve(__dirname, "../../tickframe/index.ts"),
+    "tickframe/browser": path.resolve(__dirname, "../../tickframe/browser/index.ts"),
+    "@demo/games": path.resolve(__dirname, "../games/index.ts"),
+    "react": path.resolve(__dirname, "node_modules/react"),
+    "react-dom": path.resolve(__dirname, "node_modules/react-dom"),
+  },
+}
+```
+
+The React/React-DOM aliases prevent "Invalid hook call" errors from duplicate React instances.
+
+### Canvas DPR Scaling
+
+When scaling canvas for device pixel ratio, reset transform before each scale:
+
+```typescript
+ctx.setTransform(1, 0, 0, 1, 0, 0); // Reset
+ctx.scale(dpr, dpr);
+```
+
+Otherwise scaling accumulates on window resize.
+
+### React StrictMode Double Effects
+
+In development, StrictMode runs effects twice. This causes:
+
+- Two HTTP join requests (two player IDs created)
+- Two WebSocket connections
+- Duplicate log messages
+
+This is expected and doesn't affect production builds.
+
+### tickframe RTT Not Exposed
+
+The `TickSynchronizer` tracks RTT internally but it's not exposed through the browser transport or GameSession. RTT display in the demo is a placeholder (always 0).
+
+### Workspace Dependencies
+
+For games package to use tickframe from parent workspace:
+
+```json
+"dependencies": {
+  "tickframe": "link:../.."
+}
+```
+
+For server/client to use games:
+
+```json
+"dependencies": {
+  "@demo/games": "workspace:*"
+}
+```

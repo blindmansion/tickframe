@@ -36,6 +36,9 @@ function serializeRoom(room: Room) {
 // =============================================================================
 
 const app = new Elysia()
+  .onRequest(({ request }) => {
+    console.log(`[HTTP] ${request.method} ${request.url}`);
+  })
   .use(cors())
   .use(wsHandler)
 
@@ -179,6 +182,7 @@ process.on("SIGINT", async () => {
 console.log(
   `🦊 Demo server running at ${app.server?.hostname}:${app.server?.port}`
 );
+console.log(`[DEBUG] Server started with logging enabled`);
 
 // Export type for Eden
 export type App = typeof app;

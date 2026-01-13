@@ -16,6 +16,13 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* Path aliases for workspace packages */
+    "baseUrl": ".",
+    "paths": {
+      "tickframe": ["../../tickframe/index.ts"],
+      "tickframe/*": ["../../tickframe/*/index.ts"]
+    },
+
     /* Linting */
     "strict": true,
     "noUnusedLocals": true,
