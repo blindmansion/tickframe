@@ -14,7 +14,16 @@ import {
 } from "tickframe";
 
 // Import games
-import { arenaGame, defaultConfig as arenaDefaultConfig, type Config as ArenaConfig } from "./arena";
+import {
+  arenaGame,
+  defaultConfig as arenaDefaultConfig,
+  type Config as ArenaConfig,
+} from "./arena";
+import {
+  circlesGame,
+  defaultConfig as circlesDefaultConfig,
+  type Config as CirclesConfig,
+} from "./circles";
 
 // =============================================================================
 // Registry
@@ -29,6 +38,14 @@ export const games = {
     defaultConfig: arenaDefaultConfig,
     runtimeOptions: { ...DEFAULT_RUNTIME_OPTIONS },
   },
+  circles: {
+    id: "circles" as const,
+    name: "Circles",
+    serverDefinition: toServerDefinition(circlesGame),
+    clientDefinition: toClientDefinition(circlesGame),
+    defaultConfig: circlesDefaultConfig,
+    runtimeOptions: { ...DEFAULT_RUNTIME_OPTIONS },
+  },
 };
 
 // =============================================================================
@@ -40,4 +57,4 @@ export type GameId = keyof typeof games;
 export type GameRegistry = typeof games;
 
 // Re-export game-specific types for convenience
-export type { ArenaConfig };
+export type { ArenaConfig, CirclesConfig };

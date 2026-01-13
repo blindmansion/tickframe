@@ -1,4 +1,12 @@
-export { interpolate, lerp, lerpAngle, snap } from "./interpolation";
+export {
+  interpolate,
+  interpolateForRender,
+  lerp,
+  lerpAngle,
+  snap,
+  type RenderInterpolationContext,
+} from "./interpolation";
+export { SnapshotBuffer, type Snapshot, type SnapshotBracket } from "./snapshot";
 export { stateEquals } from "./comparison";
 export {
   gatherInputs,

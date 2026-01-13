@@ -1,13 +1,14 @@
 import { InputBuffer, StateBuffer } from "../buffers";
 import type { Clock } from "../clock";
 import { DEFAULT_CLOCK } from "../clock";
-import { interpolate } from "../simulation/interpolation";
+import { interpolate, interpolateForRender } from "../simulation/interpolation";
 import { reconcile, restoreNonOwned } from "../simulation/reconciliation";
 import { resimulate } from "../simulation/resimulation";
 import {
   copyRenderOnlyFields,
   ensureRenderOnlyInitialized,
 } from "../simulation/renderOnly";
+import { SnapshotBuffer } from "../simulation/snapshot";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -112,6 +113,14 @@ export interface ClientRuntimeOptions<
    * @default DEFAULT_CLOCK
    */
   clock?: Clock;
+
+  /**
+   * Interpolation delay for non-owned entities, in milliseconds.
+   * Non-owned entities are rendered this far behind the latest server state
+   * to ensure smooth interpolation between known positions.
+   * @default 100
+   */
+  interpolationDelay?: number;
 }
 
 /**
@@ -163,6 +172,12 @@ export class ClientRuntime<
   // State history for rollback/reconciliation
   private readonly stateBuffer: StateBuffer<Infer<S>>;
 
+  // Snapshot buffer for non-owned entity interpolation
+  private readonly snapshotBuffer: SnapshotBuffer<Infer<S>>;
+
+  // Interpolation delay for non-owned entities (milliseconds)
+  private readonly interpolationDelay: number;
+
   // Per-player input buffers (indexed by tick)
   private readonly inputBuffers = new Map<string, InputBuffer<Infer<I>>>();
 
@@ -185,6 +200,10 @@ export class ClientRuntime<
 
     // Initialize state buffer
     this.stateBuffer = new StateBuffer(this.schema);
+
+    // Initialize snapshot buffer for non-owned entity interpolation
+    this.snapshotBuffer = new SnapshotBuffer();
+    this.interpolationDelay = opts.interpolationDelay ?? 100;
 
     // Create input buffer for local player
     this.inputBuffers.set(this.playerId, new InputBuffer());
@@ -252,6 +271,14 @@ export class ClientRuntime<
 
     // Store server state for non-owned object reference
     this.lastServerState = structuredClone(serverState);
+
+    // Add to snapshot buffer for non-owned entity interpolation
+    this.snapshotBuffer.add(
+      serverState,
+      serverTick,
+      serverTimestamp,
+      this.clock.now()
+    );
 
     // First STATE message: initialize the client
     if (!this.isReady) {
@@ -531,6 +558,12 @@ export class ClientRuntime<
   /**
    * Render the current frame with interpolation.
    *
+   * Owned objects (local player) interpolate between prevState and currState
+   * using the client tick alpha for smooth prediction.
+   *
+   * Non-owned objects (remote players) interpolate between server snapshots
+   * using a delayed render time, providing smooth motion for remote entities.
+   *
    * @param alpha - Interpolation factor between previous and current state (0-1).
    *                0 = render prevState, 1 = render currState.
    * @throws {Error} If called before isReady is true.
@@ -545,12 +578,33 @@ export class ClientRuntime<
     // Ensure render-only fields have stable initial values before interpolation/rendering.
     ensureRenderOnlyInitialized(this.schema, this.currState);
 
-    const renderState = interpolate(
-      this.schema,
-      this.prevState,
-      this.currState,
-      alpha
-    );
+    // Calculate render time for non-owned entities (slightly in the past)
+    const renderTime = this.clock.now() - this.interpolationDelay;
+    const bracket = this.snapshotBuffer.getBracket(renderTime);
+
+    let renderState: Infer<S>;
+
+    if (bracket) {
+      // Use ownership-aware interpolation
+      renderState = interpolateForRender(this.schema, {
+        playerId: this.playerId,
+        prevState: this.prevState,
+        currState: this.currState,
+        clientAlpha: alpha,
+        prevServerState: bracket.from.state,
+        currServerState: bracket.to.state,
+        serverAlpha: bracket.alpha,
+      });
+    } else {
+      // No snapshot bracket available - fall back to client-only interpolation
+      renderState = interpolate(
+        this.schema,
+        this.prevState,
+        this.currState,
+        alpha
+      );
+    }
+
     // Cast to RenderView - at runtime the underlying state is the same object
     this.renderFn(
       this.playerId,
@@ -651,5 +705,12 @@ export class ClientRuntime<
       this.inputBuffers.set(playerId, buffer);
     }
     return buffer;
+  }
+
+  /**
+   * Get the snapshot buffer (for non-owned entity interpolation).
+   */
+  getSnapshotBuffer(): SnapshotBuffer<Infer<S>> {
+    return this.snapshotBuffer;
   }
 }

@@ -25,7 +25,12 @@ export type {
 } from "./schema";
 
 // Interpolation
-export { interpolate, lerp, lerpAngle, snap } from "./simulation";
+export { interpolate, interpolateForRender, lerp, lerpAngle, snap } from "./simulation";
+export type { RenderInterpolationContext } from "./simulation";
+
+// Snapshot Buffer (for non-owned entity interpolation)
+export { SnapshotBuffer } from "./simulation";
+export type { Snapshot, SnapshotBracket } from "./simulation";
 
 // Comparison
 export { stateEquals } from "./simulation";

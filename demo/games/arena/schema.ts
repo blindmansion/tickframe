@@ -22,10 +22,10 @@ import {
 // Note: No `id` field needed - the map key IS the player ID
 export const playerSchema = schema({
   // Input-driven fields (modified in applyInput)
-  x: number().interpolate(lerp).clientAuth(),
-  y: number().interpolate(lerp).clientAuth(),
-  angle: number().interpolate(lerpAngle).clientAuth(),
-  wantsToShoot: boolean().clientAuth(), // Shoot intent from input
+  x: number().interpolate(lerp),
+  y: number().interpolate(lerp),
+  angle: number().interpolate(lerpAngle),
+  wantsToShoot: boolean(), // Shoot intent from input
 
   // Server-authoritative fields (modified in tick)
   health: number(),
