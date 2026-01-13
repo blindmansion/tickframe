@@ -1,15 +1,18 @@
 {
   "name": "@demo/server",
   "version": "1.0.50",
+  "type": "module",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "bun run --watch src/index.ts"
   },
   "dependencies": {
-    "elysia": "latest"
+    "@demo/games": "workspace:*",
+    "@elysiajs/cors": "^1.4.1",
+    "elysia": "latest",
+    "tickframe": "link:../.."
   },
   "devDependencies": {
     "bun-types": "latest"
-  },
-  "module": "src/index.js"
+  }
 }

@@ -181,7 +181,7 @@ Registry pattern that exports:
 
 ## Phase 2: Server Implementation
 
-### Status: PENDING
+### Status: COMPLETE
 
 ### 2.1 Update server dependencies
 
@@ -276,7 +276,12 @@ All endpoints typed with Eden for client consumption.
 
 ### Notes
 
-_Implementation notes will go here_
+- Updated `demo/server/package.json` with `@demo/games`, `tickframe`, and `@elysiajs/cors` dependencies
+- Updated `demo/server/tsconfig.json` to use bundler module resolution and path mappings
+- Added DOM lib to server tsconfig since games package contains render code with Canvas types
+- RoomManager uses casts to `never` types for heterogeneous room storage (each game has different schema types)
+- WebSocket handler validates player joined via HTTP before accepting connection
+- Query params for config overrides use runtime type casting since Elysia's optional record type inference is complex
 
 ---
 
@@ -565,12 +570,12 @@ demo/
   - [x] 1.1 Workspace root package.json
   - [x] 1.2 Games package.json
   - [x] 1.3 Games registry index.ts
-- [ ] Phase 2: Server
-  - [ ] 2.1 Server dependencies
-  - [ ] 2.2 Room manager
-  - [ ] 2.3 HTTP join endpoint
-  - [ ] 2.4 WebSocket handler
-  - [ ] 2.5 HTTP endpoints (list games, rooms)
+- [x] Phase 2: Server
+  - [x] 2.1 Server dependencies
+  - [x] 2.2 Room manager
+  - [x] 2.3 HTTP join endpoint
+  - [x] 2.4 WebSocket handler
+  - [x] 2.5 HTTP endpoints (list games, rooms)
 - [ ] Phase 3: Client
   - [ ] 3.1 Install dependencies
   - [ ] 3.2 Configure Tailwind
