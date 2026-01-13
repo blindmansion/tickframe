@@ -325,9 +325,10 @@ export class ClientRuntime<
       context: { playerId: this.playerId },
     });
 
-    // Step 2: Resimulate from server tick to current tick
-    // This re-applies our local inputs to advance the reconciled state
-    if (serverTick < this.currentTick) {
+    // Step 2: Resimulate from server tick + 1 to current tick
+    // The server state already has inputs for serverTick applied, so we
+    // start from the next tick to avoid double-applying inputs.
+    if (serverTick + 1 < this.currentTick) {
       resimulate({
         applyInputFn: this.applyInputFn,
         tickFn: this.tickFn,
@@ -335,7 +336,7 @@ export class ClientRuntime<
         inputBuffers: this.inputBuffers,
         config: this.config,
         state: reconciledState,
-        fromTick: serverTick,
+        fromTick: serverTick + 1,
         toTick: this.currentTick,
         onTick: (tick, state) => {
           // Update state buffer with resimulated states

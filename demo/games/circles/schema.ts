@@ -18,7 +18,7 @@ export const playerSchema = schema({
 // =============================================================================
 
 export const gameSchema = schema({
-  players: map(playerSchema),
+  players: map(playerSchema).predict(),
   arenaWidth: number(),
 });
 
