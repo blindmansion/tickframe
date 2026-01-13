@@ -8,7 +8,6 @@ import type { Config } from "./config";
 import { gameSchema } from "./schema";
 
 const CANVAS_HEIGHT = 200;
-const PLAYER_RADIUS = 20;
 const SPRING_MASS_RADIUS = 8;
 
 // Spring physics constants
@@ -21,8 +20,9 @@ export function render(
   playerId: string,
   state: RenderView<typeof gameSchema>,
   ctx: CanvasRenderingContext2D,
-  _config: Config
+  config: Config
 ): void {
+  const PLAYER_RADIUS = config.playerRadius;
   // Clear
   ctx.fillStyle = "#0f0f23";
   ctx.fillRect(0, 0, state.arenaWidth, CANVAS_HEIGHT);

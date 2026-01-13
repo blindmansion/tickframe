@@ -16,6 +16,9 @@ export function onJoin(
   const player: Player = {
     x: config.arenaWidth / 2,
   };
+  // Ensure center is within visible bounds given radius.
+  const r = config.playerRadius;
+  player.x = Math.max(r, Math.min(config.arenaWidth - r, player.x));
   state.players.set(playerId, player);
 }
 
