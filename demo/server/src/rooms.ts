@@ -9,24 +9,61 @@ import {
 } from "tickframe";
 import {
   ServerLoop,
-  WebSocketServerTransport,
+  SimulatedLatencyServerTransport,
   MapConnectionRegistry,
+  symmetricLatency,
+  type LatencySimulationOptions,
 } from "tickframe/server";
 import { games, type GameId } from "@demo/games";
 
 // =============================================================================
+// Latency Simulation Config - Edit these values for testing
+// =============================================================================
+
+/**
+ * Simulated network conditions for testing.
+ * Set latencyMs to 0 to disable latency simulation.
+ */
+export const SIMULATED_LATENCY = {
+  /** Mean one-way latency in milliseconds (0 = disabled) */
+  latencyMs: 50,
+  /** Standard deviation (jitter) in milliseconds */
+  jitterMs: 5,
+  /** Packet loss rate from 0 to 1 (e.g., 0.02 = 2%) */
+  packetLossRate: 0,
+  /** Packet duplication rate from 0 to 1 (e.g., 0.01 = 1%) */
+  packetDuplicationRate: 0,
+};
+
+// =============================================================================
 // Types
 // =============================================================================
+
+/**
+ * Latency simulation settings for a room.
+ */
+export interface RoomLatencyOptions {
+  /** Mean one-way latency in milliseconds */
+  latencyMs: number;
+  /** Standard deviation (jitter) in milliseconds */
+  jitterMs: number;
+  /** Packet loss rate from 0 to 1 */
+  packetLossRate: number;
+  /** Packet duplication rate from 0 to 1 */
+  packetDuplicationRate: number;
+}
 
 export interface Room {
   gameId: GameId;
   roomId: string;
   runtime: ServerRuntime<never, never, never>;
   loop: ServerLoop<never, never, never>;
-  transport: WebSocketServerTransport;
+  transport: SimulatedLatencyServerTransport;
   registry: MapConnectionRegistry;
   config: unknown;
   options: RuntimeOptions;
+  /** Latency simulation settings */
+  latency: RoomLatencyOptions;
   /** Set of player IDs that have joined but may or may not be connected */
   players: Set<string>;
   createdAt: number;
@@ -90,12 +127,31 @@ export class RoomManager {
       ? { ...game.runtimeOptions, ...optionsOverrides }
       : { ...game.runtimeOptions };
 
-    // Create transport with registry
+    // Use global latency config
+    const latency: RoomLatencyOptions = { ...SIMULATED_LATENCY };
+
+    // Create transport with registry and latency simulation
     const registry = new MapConnectionRegistry();
-    const transport = new WebSocketServerTransport(registry);
+    const latencyOptions: LatencySimulationOptions =
+      latency.latencyMs > 0 ||
+      latency.jitterMs > 0 ||
+      latency.packetLossRate > 0 ||
+      latency.packetDuplicationRate > 0
+        ? symmetricLatency({
+            latencyMs: latency.latencyMs,
+            jitterMs: latency.jitterMs,
+            packetLossRate: latency.packetLossRate,
+            packetDuplicationRate: latency.packetDuplicationRate,
+          })
+        : {};
+    const transport = new SimulatedLatencyServerTransport(
+      registry,
+      latencyOptions
+    );
 
     // Create runtime
     const runtime = createServerRuntime(
+      // @ts-expect-error - We store heterogeneous game types in the same map
       game.serverDefinition,
       transport,
       config,
@@ -114,6 +170,7 @@ export class RoomManager {
       registry,
       config,
       options,
+      latency,
       players: new Set(),
       createdAt: Date.now(),
       lastActivity: Date.now(),
@@ -124,7 +181,11 @@ export class RoomManager {
     // Start the game loop
     loop.start();
 
-    console.log(`[RoomManager] Created room ${key}`);
+    const latencyInfo =
+      latency.latencyMs > 0 || latency.jitterMs > 0
+        ? ` (latency: ${latency.latencyMs}ms ± ${latency.jitterMs}ms)`
+        : "";
+    console.log(`[RoomManager] Created room ${key}${latencyInfo}`);
 
     return { room, isNew: true };
   }
@@ -142,6 +203,9 @@ export class RoomManager {
 
     // Stop the loop
     await room.loop.stop();
+
+    // Clean up transport (cancels any pending delayed packets)
+    room.transport.dispose();
 
     // Remove from map
     this.rooms.delete(key);
@@ -240,6 +304,7 @@ export class RoomManager {
     const stopPromises: Promise<void>[] = [];
     for (const room of this.rooms.values()) {
       stopPromises.push(room.loop.stop());
+      room.transport.dispose();
     }
 
     await Promise.all(stopPromises);

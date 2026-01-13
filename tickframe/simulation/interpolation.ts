@@ -30,7 +30,9 @@ function interpolateValue(
 ): unknown {
   // renderOnly fields are frame-driven, not tick-driven. Pass through the
   // current state's value (b) rather than interpolating.
-  if ((field as unknown as { _tags?: { renderOnly?: true } })._tags?.renderOnly) {
+  if (
+    (field as unknown as { _tags?: { renderOnly?: true } })._tags?.renderOnly
+  ) {
     return b;
   }
 
@@ -181,7 +183,12 @@ export function interpolateForRender<S extends AnySchema>(
 
   // If no server snapshots available, fall back to client-only interpolation
   if (!prevServerState || !currServerState) {
-    return interpolateValue(schema, prevState, currState, clientAlpha) as S["_type"];
+    return interpolateValue(
+      schema,
+      prevState,
+      currState,
+      clientAlpha
+    ) as S["_type"];
   }
 
   return interpolateForRenderValue(
@@ -212,7 +219,9 @@ function interpolateForRenderValue(
   isOwned: boolean
 ): unknown {
   // renderOnly fields are frame-driven, pass through current value
-  if ((field as unknown as { _tags?: { renderOnly?: true } })._tags?.renderOnly) {
+  if (
+    (field as unknown as { _tags?: { renderOnly?: true } })._tags?.renderOnly
+  ) {
     return currClient;
   }
 
@@ -351,33 +360,91 @@ function interpolateForRenderMap(
       entryIsOwned = key === playerId;
     } else if (predictField !== undefined) {
       // Check ownership from either client or server value
-      const ownerFromClient = (currClientVal as Record<string, unknown>)?.[predictField];
-      const ownerFromServer = (currServerVal as Record<string, unknown>)?.[predictField];
-      entryIsOwned = ownerFromClient === playerId || ownerFromServer === playerId;
+      const ownerFromClient = (currClientVal as Record<string, unknown>)?.[
+        predictField
+      ];
+      const ownerFromServer = (currServerVal as Record<string, unknown>)?.[
+        predictField
+      ];
+      entryIsOwned =
+        ownerFromClient === playerId || ownerFromServer === playerId;
     }
 
     if (entryIsOwned) {
-      // Owned: interpolate from client state
+      // Owned: interpolate from client state (but preserve renderOnly fields)
       if (prevClientVal !== undefined && currClientVal !== undefined) {
-        result.set(key, interpolateValue(valueSchema, prevClientVal, currClientVal, clientAlpha));
+        result.set(
+          key,
+          interpolateForRenderValue(
+            valueSchema,
+            prevClientVal,
+            currClientVal,
+            clientAlpha,
+            prevServerVal,
+            currServerVal,
+            serverAlpha,
+            playerId,
+            true
+          )
+        );
       } else if (currClientVal !== undefined) {
         result.set(key, currClientVal);
       } else if (prevClientVal !== undefined && clientAlpha < 0.5) {
         result.set(key, prevClientVal);
       }
     } else {
-      // Non-owned: interpolate from server snapshots
+      // Non-owned: interpolate from server snapshots for authoritative fields,
+      // but preserve renderOnly fields from client state (server snapshots do not carry them).
       if (prevServerVal !== undefined && currServerVal !== undefined) {
-        result.set(key, interpolateValue(valueSchema, prevServerVal, currServerVal, serverAlpha));
+        result.set(
+          key,
+          interpolateForRenderValue(
+            valueSchema,
+            prevClientVal,
+            currClientVal,
+            clientAlpha,
+            prevServerVal,
+            currServerVal,
+            serverAlpha,
+            playerId,
+            false
+          )
+        );
       } else if (currServerVal !== undefined) {
         // Entry only in current server - snap based on alpha
         if (serverAlpha >= 0.5) {
-          result.set(key, currServerVal);
+          result.set(
+            key,
+            interpolateForRenderValue(
+              valueSchema,
+              prevClientVal,
+              currClientVal,
+              clientAlpha,
+              currServerVal,
+              currServerVal,
+              1,
+              playerId,
+              false
+            )
+          );
         }
       } else if (prevServerVal !== undefined) {
         // Entry only in previous server - snap based on alpha
         if (serverAlpha < 0.5) {
-          result.set(key, prevServerVal);
+          result.set(
+            key,
+            interpolateForRenderValue(
+              valueSchema,
+              prevClientVal,
+              currClientVal,
+              clientAlpha,
+              prevServerVal,
+              prevServerVal,
+              1,
+              playerId,
+              false
+            )
+          );
         }
       }
     }
@@ -419,26 +486,79 @@ function interpolateForRenderArray(
     // Determine if this item is owned
     let itemIsOwned = false;
     if (predictField !== undefined) {
-      const ownerFromClient = (currClientItem as Record<string, unknown>)?.[predictField];
-      const ownerFromServer = (currServerItem as Record<string, unknown>)?.[predictField];
-      itemIsOwned = ownerFromClient === playerId || ownerFromServer === playerId;
+      const ownerFromClient = (currClientItem as Record<string, unknown>)?.[
+        predictField
+      ];
+      const ownerFromServer = (currServerItem as Record<string, unknown>)?.[
+        predictField
+      ];
+      itemIsOwned =
+        ownerFromClient === playerId || ownerFromServer === playerId;
     }
 
     if (itemIsOwned) {
       // Owned: use client state
       if (prevClientItem !== undefined && currClientItem !== undefined) {
-        result.push(interpolateValue(itemSchema, prevClientItem, currClientItem, clientAlpha));
+        result.push(
+          interpolateForRenderValue(
+            itemSchema,
+            prevClientItem,
+            currClientItem,
+            clientAlpha,
+            prevServerItem,
+            currServerItem,
+            serverAlpha,
+            playerId,
+            true
+          )
+        );
       } else if (currClientItem !== undefined) {
         result.push(currClientItem);
       }
     } else {
       // Non-owned: use server snapshots
       if (prevServerItem !== undefined && currServerItem !== undefined) {
-        result.push(interpolateValue(itemSchema, prevServerItem, currServerItem, serverAlpha));
+        result.push(
+          interpolateForRenderValue(
+            itemSchema,
+            prevClientItem,
+            currClientItem,
+            clientAlpha,
+            prevServerItem,
+            currServerItem,
+            serverAlpha,
+            playerId,
+            false
+          )
+        );
       } else if (currServerItem !== undefined && serverAlpha >= 0.5) {
-        result.push(currServerItem);
+        result.push(
+          interpolateForRenderValue(
+            itemSchema,
+            prevClientItem,
+            currClientItem,
+            clientAlpha,
+            currServerItem,
+            currServerItem,
+            1,
+            playerId,
+            false
+          )
+        );
       } else if (prevServerItem !== undefined && serverAlpha < 0.5) {
-        result.push(prevServerItem);
+        result.push(
+          interpolateForRenderValue(
+            itemSchema,
+            prevClientItem,
+            currClientItem,
+            clientAlpha,
+            prevServerItem,
+            prevServerItem,
+            1,
+            playerId,
+            false
+          )
+        );
       }
     }
   }

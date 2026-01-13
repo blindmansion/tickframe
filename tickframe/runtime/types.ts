@@ -28,7 +28,7 @@ export interface RuntimeOptions {
  * Default runtime options.
  */
 export const DEFAULT_RUNTIME_OPTIONS: RuntimeOptions = {
-  tickRate: 10,
+  tickRate: 60,
 };
 
 // =============================================================================

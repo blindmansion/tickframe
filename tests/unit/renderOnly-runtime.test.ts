@@ -1,9 +1,14 @@
 import { describe, it, expect } from "bun:test";
 import { schema, number, map } from "tickframe";
 import { restoreNonOwned } from "tickframe/simulation/reconciliation";
+import { interpolateForRender } from "tickframe/simulation/interpolation";
 import { ClientRuntime } from "tickframe/runtime/client";
 import type { ClientTransport } from "tickframe/network/transport";
-import { MessageType, writeGameHeader, GAME_MESSAGE_HEADER_SIZE } from "tickframe/network/messages";
+import {
+  MessageType,
+  writeGameHeader,
+  GAME_MESSAGE_HEADER_SIZE,
+} from "tickframe/network/messages";
 import { DEFAULT_RUNTIME_OPTIONS } from "tickframe/runtime/types";
 
 class FakeClientTransport implements ClientTransport {
@@ -103,5 +108,58 @@ describe("renderOnly runtime behavior", () => {
 
     expect(target.players.get("p2")).toEqual({ x: 123, anim: 99 });
   });
-});
 
+  it("interpolateForRender preserves renderOnly fields for non-owned map entries", () => {
+    const playerSchema = schema({
+      x: number(),
+      anim: number().renderOnly(),
+    }).initRenderOnly({
+      anim: () => 0,
+    });
+
+    const gameSchema = schema({
+      players: map(playerSchema).predict(), // keys are owners
+    });
+
+    // Client state carries renderOnly values.
+    const prevClient = {
+      players: new Map([
+        ["p1", { x: 0, anim: 1 }], // owned
+        ["p2", { x: 10, anim: 41 }], // non-owned renderOnly state should persist
+      ]),
+    };
+    const currClient = {
+      players: new Map([
+        ["p1", { x: 0, anim: 2 }],
+        ["p2", { x: 10, anim: 42 }],
+      ]),
+    };
+
+    // Server snapshots do not include renderOnly fields (they decode as undefined).
+    const prevServer = {
+      players: new Map([
+        ["p1", { x: 0, anim: undefined }],
+        ["p2", { x: 10, anim: undefined }],
+      ]),
+    };
+    const currServer = {
+      players: new Map([
+        ["p1", { x: 0, anim: undefined }],
+        ["p2", { x: 20, anim: undefined }],
+      ]),
+    };
+
+    const out = interpolateForRender(gameSchema, {
+      playerId: "p1",
+      prevState: prevClient,
+      currState: currClient,
+      clientAlpha: 0.5,
+      prevServerState: prevServer,
+      currServerState: currServer,
+      serverAlpha: 0.5,
+    });
+
+    // Non-owned should come from server for x, but keep renderOnly anim from currClient.
+    expect(out.players.get("p2")).toEqual({ x: 15, anim: 42 });
+  });
+});
