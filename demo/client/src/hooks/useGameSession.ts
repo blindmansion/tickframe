@@ -12,7 +12,7 @@ import { games, type GameId } from "@demo/games";
 import type { RuntimeOptions } from "tickframe";
 import { useGameStore } from "../stores/gameStore";
 import { getWebSocketUrl } from "../api";
-import { useMouseInput, calculateAimAngle } from "./useMouseInput";
+import { useMouseInput } from "./useMouseInput";
 
 interface UseGameSessionOptions {
   gameId: GameId;
@@ -82,32 +82,18 @@ export function useGameSession({
           options,
           autoStart: true,
           onInput: () => {
-            // Get current player position for aim calculation
-            const state = session.runtime.getState();
-            const player = state?.players?.get?.(playerId);
-            const playerX = player?.x ?? canvas.width / 2;
-            const playerY = player?.y ?? canvas.height / 2;
-
-            // Calculate movement from keyboard
+            // Raw input - the game's transformInput will calculate aimAngle
             const dx =
               (keyboard.isDown("d") || keyboard.isDown("ArrowRight") ? 1 : 0) -
               (keyboard.isDown("a") || keyboard.isDown("ArrowLeft") ? 1 : 0);
             const dy =
               (keyboard.isDown("s") || keyboard.isDown("ArrowDown") ? 1 : 0) -
               (keyboard.isDown("w") || keyboard.isDown("ArrowUp") ? 1 : 0);
-
-            // Calculate aim angle from player to mouse
-            const aimAngle = calculateAimAngle(
-              playerX,
-              playerY,
-              mousePos.current.x,
-              mousePos.current.y
-            );
-
-            // Check for shooting
+            const mouseX = mousePos.current.x;
+            const mouseY = mousePos.current.y;
             const shoot = keyboard.isDown(" ");
 
-            return { dx, dy, aimAngle, shoot };
+            return { dx, dy, mouseX, mouseY, shoot };
           },
           onDisconnect: () => {
             setStatus("disconnected");

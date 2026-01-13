@@ -56,6 +56,7 @@ export function toClientDefinition<
     applyInput: game.applyInput,
     tick: game.tick,
     render: game.render,
+    transformInput: game.transformInput,
   };
 }
 
@@ -122,6 +123,7 @@ export function createClientRuntime<
     applyInput: definition.applyInput,
     tick: definition.tick,
     render: definition.render,
+    transformInput: definition.transformInput,
     playerId,
     transport,
     renderContext,

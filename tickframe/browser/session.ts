@@ -64,8 +64,11 @@ export interface ConnectOptions<
 
   /**
    * Callback to get the current input each tick.
+   * If the game defines a `transformInput` function, this can return raw
+   * browser input (any type). Otherwise, it should return the game's input type.
+   * Return undefined to skip sending input for this tick.
    */
-  onInput?: () => Infer<I> | undefined;
+  onInput?: () => unknown;
 
   /**
    * Callback invoked after each render frame.

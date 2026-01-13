@@ -42,8 +42,11 @@ export interface ClientLoopOptions<
    * Callback to get the current input each tick.
    * Called once per tick when gathering input to send to the server.
    * Return undefined to skip sending input for this tick.
+   *
+   * If the game defines a `transformInput` function, this can return raw
+   * browser input (any type). Otherwise, it should return the game's input type.
    */
-  onInput?: () => Infer<I> | undefined;
+  onInput?: () => unknown;
 
   /**
    * Callback invoked after each render frame.
@@ -274,8 +277,10 @@ export class ClientLoop<
     let ticksExecuted = 0;
     while (this.accumulator >= this.msPerTick && ticksExecuted < ticksToRun) {
       // Gather and send input before each tick
-      const input = this.onInput?.();
-      if (input !== undefined) {
+      const rawInput = this.onInput?.();
+      if (rawInput !== undefined) {
+        // Transform raw input to game input (passes through if no transform defined)
+        const input = this.runtime.transformInput(rawInput);
         this.runtime.sendInput(input);
       }
 
@@ -292,8 +297,10 @@ export class ClientLoop<
     // we need to catch up (but we consumed the accumulator above)
     // Run additional ticks without consuming accumulator
     while (ticksExecuted < ticksToRun) {
-      const input = this.onInput?.();
-      if (input !== undefined) {
+      const rawInput = this.onInput?.();
+      if (rawInput !== undefined) {
+        // Transform raw input to game input (passes through if no transform defined)
+        const input = this.runtime.transformInput(rawInput);
         this.runtime.sendInput(input);
       }
 
@@ -323,7 +330,10 @@ export class ClientLoop<
   private handlePingPong(): void {
     // Process pong if we have a new one
     const pongTimestamp = this.runtime.lastPongTimestamp;
-    if (pongTimestamp !== undefined && pongTimestamp !== this.lastProcessedPong) {
+    if (
+      pongTimestamp !== undefined &&
+      pongTimestamp !== this.lastProcessedPong
+    ) {
       this.sync.onPongReceived(pongTimestamp);
       this.lastProcessedPong = pongTimestamp;
     }

@@ -35,15 +35,3 @@ export function useMouseInput(
 
   return mousePos;
 }
-
-/**
- * Calculate aim angle from player position to mouse position.
- */
-export function calculateAimAngle(
-  playerX: number,
-  playerY: number,
-  mouseX: number,
-  mouseY: number
-): number {
-  return Math.atan2(mouseY - playerY, mouseX - playerX);
-}

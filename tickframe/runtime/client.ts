@@ -4,7 +4,10 @@ import { DEFAULT_CLOCK } from "../clock";
 import { interpolate } from "../simulation/interpolation";
 import { reconcile, restoreNonOwned } from "../simulation/reconciliation";
 import { resimulate } from "../simulation/resimulation";
-import { copyRenderOnlyFields, ensureRenderOnlyInitialized } from "../simulation/renderOnly";
+import {
+  copyRenderOnlyFields,
+  ensureRenderOnlyInitialized,
+} from "../simulation/renderOnly";
 import {
   MessageType,
   MESSAGE_TYPE_SIZE,
@@ -24,6 +27,7 @@ import type {
   RenderFn,
   RuntimeOptions,
   TickFn,
+  TransformInputFn,
 } from "./types";
 
 // Schema type alias for constraints
@@ -79,6 +83,11 @@ export interface ClientRuntimeOptions<
   render: RenderFn<S, RenderContext, C>;
 
   /**
+   * Optional function to transform raw browser input into game input.
+   */
+  transformInput?: TransformInputFn<S, Infer<I>, RenderContext, C>;
+
+  /**
    * The player ID for this client.
    */
   playerId: string;
@@ -130,7 +139,13 @@ export class ClientRuntime<
   private readonly applyInputFn: ApplyInputFn<S, Infer<I>, C>;
   private readonly tickFn: TickFn<S, C>;
   private readonly renderFn: RenderFn<S, RenderContext, C>;
-  private readonly renderContext: RenderContext;
+  private readonly transformInputFn?: TransformInputFn<
+    S,
+    Infer<I>,
+    RenderContext,
+    C
+  >;
+  private readonly _renderContext: RenderContext;
   private readonly transport: ClientTransport;
 
   // Pre-allocated buffer for encoding outgoing messages
@@ -161,7 +176,8 @@ export class ClientRuntime<
     this.applyInputFn = opts.applyInput;
     this.tickFn = opts.tick;
     this.renderFn = opts.render;
-    this.renderContext = opts.renderContext;
+    this.transformInputFn = opts.transformInput;
+    this._renderContext = opts.renderContext;
     this.transport = opts.transport;
 
     // Pre-allocate send buffer
@@ -217,7 +233,8 @@ export class ClientRuntime<
    * Subsequent STATE messages trigger reconciliation and resimulation.
    */
   private handleStateMessage(view: DataView, data: Uint8Array): void {
-    const { tick: serverTick, timestamp: serverTimestamp } = readGameHeader(view);
+    const { tick: serverTick, timestamp: serverTimestamp } =
+      readGameHeader(view);
 
     // Decode state starting after full header
     const { value: serverState } = this.schema.decode(
@@ -264,7 +281,10 @@ export class ClientRuntime<
    * 3. Restore: Reset non-owned objects to server state (they may have drifted)
    * 4. Update: Set the result as our current state
    */
-  private reconcileAndResimulate(serverTick: number, serverState: Infer<S>): void {
+  private reconcileAndResimulate(
+    serverTick: number,
+    serverState: Infer<S>
+  ): void {
     if (this.currentTick === undefined || this.currState === undefined) {
       return;
     }
@@ -367,6 +387,52 @@ export class ClientRuntime<
   }
 
   /**
+   * Get the rendering context.
+   */
+  getRenderContext(): RenderContext {
+    return this._renderContext;
+  }
+
+  /**
+   * Whether this game has a transformInput function defined.
+   */
+  get hasTransformInput(): boolean {
+    return this.transformInputFn !== undefined;
+  }
+
+  /**
+   * Transform raw browser input into game input.
+   * If no transformInput function is defined, returns the raw input cast to the input type.
+   *
+   * @param raw - The raw input from the browser.
+   * @returns The transformed input matching the game's input schema.
+   * @throws {Error} If called before isReady is true (state needed for transform).
+   */
+  transformInput(raw: unknown): Infer<I> {
+    if (!this.transformInputFn) {
+      // No transform function - assume raw is already the correct type
+      return raw as Infer<I>;
+    }
+
+    if (this.currState === undefined) {
+      throw new Error(
+        "ClientRuntime.transformInput() called before receiving initial state. Check isReady first."
+      );
+    }
+
+    // Call the transform function with render view of state
+    return this.transformInputFn(
+      raw,
+      this.currState as Parameters<
+        TransformInputFn<S, Infer<I>, RenderContext, C>
+      >[1],
+      this.playerId,
+      this._renderContext,
+      this.config
+    );
+  }
+
+  /**
    * Get the last tick number received from the server.
    * Returns undefined if no state has been received yet.
    */
@@ -429,12 +495,21 @@ export class ClientRuntime<
     // Apply each input (clientAuth state mutations)
     // Cast to ApplyInputView - at runtime the underlying state is the same object
     for (const { playerId, input } of inputs) {
-      this.applyInputFn(playerId, input, this.currState as Parameters<ApplyInputFn<S, Infer<I>, C>>[2], this.config);
+      this.applyInputFn(
+        playerId,
+        input,
+        this.currState as Parameters<ApplyInputFn<S, Infer<I>, C>>[2],
+        this.config
+      );
     }
 
     // Run the tick function (server-authoritative state mutations)
     // Cast to TickView - at runtime the underlying state is the same object
-    this.tickFn(this.currentTick, this.currState as Parameters<TickFn<S, C>>[1], this.config);
+    this.tickFn(
+      this.currentTick,
+      this.currState as Parameters<TickFn<S, C>>[1],
+      this.config
+    );
     this.schema.assertValid(this.currState);
 
     // Restore non-owned objects to server state
@@ -477,7 +552,12 @@ export class ClientRuntime<
       alpha
     );
     // Cast to RenderView - at runtime the underlying state is the same object
-    this.renderFn(this.playerId, renderState as Parameters<RenderFn<S, RenderContext, C>>[1], this.renderContext, this.config);
+    this.renderFn(
+      this.playerId,
+      renderState as Parameters<RenderFn<S, RenderContext, C>>[1],
+      this._renderContext,
+      this.config
+    );
 
     // Persist any renderOnly mutations back into canonical state so they
     // proceed continuously frame-to-frame.

@@ -12,6 +12,7 @@ export {
   type RuntimeOptions,
   type ServerDefinition,
   type TickFn,
+  type TransformInputFn,
 } from "./types";
 
 // Server runtime

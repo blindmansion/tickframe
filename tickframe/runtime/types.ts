@@ -88,6 +88,26 @@ export type RenderFn<S extends AnySchema, Ctx, C> = (
   config: C
 ) => void;
 
+/**
+ * Transform raw browser input into game input.
+ * Called in the browser before sending input to the server.
+ * Use this to convert screen coordinates to world coordinates, calculate aim angles, etc.
+ *
+ * @param raw - The raw input from the browser (type is unknown, cast as needed).
+ * @param state - The current game state with RenderView (read-only for input calculation).
+ * @param playerId - The local player's ID.
+ * @param ctx - The rendering context (for access to canvas dimensions, etc.).
+ * @param config - The game configuration (read-only).
+ * @returns The transformed input matching the game's input schema.
+ */
+export type TransformInputFn<S extends AnySchema, I, Ctx, C> = (
+  raw: unknown,
+  state: RenderView<S>,
+  playerId: string,
+  ctx: Ctx,
+  config: C
+) => I;
+
 // Schema type alias for constraints
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnySchema = Schema<any, any>;
@@ -171,6 +191,13 @@ export interface GameDefinition<
    * The render function called each frame.
    */
   render: RenderFn<S, RenderContext, C>;
+
+  /**
+   * Optional function to transform raw browser input into game input.
+   * Called in the browser before sending input to the server.
+   * If not provided, the raw input from onInput is used directly.
+   */
+  transformInput?: TransformInputFn<S, Infer<I>, RenderContext, C>;
 
   /**
    * Called when a player joins the game.
@@ -288,6 +315,13 @@ export interface ClientDefinition<
    * The render function called each frame.
    */
   render: RenderFn<S, RenderContext, C>;
+
+  /**
+   * Optional function to transform raw browser input into game input.
+   * Called in the browser before sending input to the server.
+   * If not provided, the raw input from onInput is used directly.
+   */
+  transformInput?: TransformInputFn<S, Infer<I>, RenderContext, C>;
 }
 
 // =============================================================================
