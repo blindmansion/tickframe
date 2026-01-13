@@ -121,6 +121,11 @@ export class ClientLoop<
   // Track last pong for ping measurement
   private lastProcessedPong: number | undefined;
 
+  // After the first STATE arrives, warm-start the client tick to the synchronizer's
+  // target tick once. This keeps inputs from being consistently late under latency,
+  // without needing to run "extra ticks without time" every frame (which hurts render smoothness).
+  private didWarmStart = false;
+
   constructor(options: ClientLoopOptions<S, I, C, RenderContext>) {
     this.runtime = options.runtime;
     this.clock = options.clock ?? DEFAULT_CLOCK;
@@ -258,6 +263,33 @@ export class ClientLoop<
       return;
     }
 
+    // One-time warm start: fast-forward the client tick to the sync target
+    // before we begin normal fixed-timestep ticking.
+    if (!this.didWarmStart && this.runtime.tick !== undefined) {
+      const lastServerTick = this.runtime.lastServerTick;
+      if (lastServerTick !== undefined) {
+        const targetTick = this.sync.getTargetTick(lastServerTick);
+        // Fast-forward with no inputs (this is just to establish lead).
+        // Cap work per frame to avoid long stalls on extreme targets.
+        const maxWarmTicks = 200;
+        let steps = 0;
+        while (
+          this.runtime.tick !== undefined &&
+          this.runtime.tick < targetTick &&
+          steps < maxWarmTicks
+        ) {
+          this.runtime.doTick();
+          steps++;
+        }
+
+        // Reset timing so interpolation starts cleanly after warm-start.
+        this.accumulator = 0;
+        this.lastFrameTime = this.clock.now();
+      }
+
+      this.didWarmStart = true;
+    }
+
     // Add time to accumulator
     this.accumulator += dt;
 
@@ -290,24 +322,6 @@ export class ClientLoop<
       this.onTick?.(tickNumber);
 
       this.accumulator -= this.msPerTick;
-      ticksExecuted++;
-    }
-
-    // If we were told to run more ticks but accumulator is empty,
-    // we need to catch up (but we consumed the accumulator above)
-    // Run additional ticks without consuming accumulator
-    while (ticksExecuted < ticksToRun) {
-      const rawInput = this.onInput?.();
-      if (rawInput !== undefined) {
-        // Transform raw input to game input (passes through if no transform defined)
-        const input = this.runtime.transformInput(rawInput);
-        this.runtime.sendInput(input);
-      }
-
-      const tickNumber = this.runtime.tick!;
-      this.runtime.doTick();
-      this.onTick?.(tickNumber);
-
       ticksExecuted++;
     }
 

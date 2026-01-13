@@ -26,7 +26,7 @@ import { games, type GameId } from "@demo/games";
  */
 export const SIMULATED_LATENCY = {
   /** Mean one-way latency in milliseconds (0 = disabled) */
-  latencyMs: 50,
+  latencyMs: 80,
   /** Standard deviation (jitter) in milliseconds */
   jitterMs: 10,
   /** Packet loss rate from 0 to 1 (e.g., 0.02 = 2%) */
