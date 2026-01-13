@@ -102,20 +102,7 @@ export class RoomManager {
       options
     );
 
-    // Create loop with tick logging
-    const loop = new ServerLoop({
-      runtime,
-      onTick: (tick, duration) => {
-        // Log every 60th tick (about every 3 seconds at 20 tick/s)
-        if (tick % 60 === 0) {
-          console.log(
-            `[ServerLoop] Room ${gameId}:${roomId} tick ${tick}, duration: ${duration.toFixed(
-              2
-            )}ms, players: ${registry.size}`
-          );
-        }
-      },
-    });
+    const loop = new ServerLoop({ runtime });
 
     const room: Room = {
       gameId,

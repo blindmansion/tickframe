@@ -7,21 +7,12 @@ import type { RenderView } from "tickframe";
 import type { Config } from "./config";
 import { gameSchema } from "./schema";
 
-// Debug: count render calls
-let renderCount = 0;
-
 export function render(
   playerId: string,
   state: RenderView<typeof gameSchema>,
   ctx: CanvasRenderingContext2D,
   config: Config
 ): void {
-  // Debug logging
-  renderCount++;
-  if (renderCount % 60 === 1) {
-    console.log(`[render] Frame ${renderCount}, playerId: ${playerId}, players: ${state.players.size}`);
-  }
-
   // Clear
   ctx.fillStyle = "#1a1a2e";
   ctx.fillRect(0, 0, config.arenaWidth, config.arenaHeight);

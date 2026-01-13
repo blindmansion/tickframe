@@ -10,7 +10,7 @@ interface GameOverlayProps {
 }
 
 export function GameOverlay({ playerId, roomId }: GameOverlayProps) {
-  const { status, rtt, error } = useGameStore();
+  const { status, error } = useGameStore();
 
   // Status indicator color
   const statusColor = {
@@ -32,12 +32,8 @@ export function GameOverlay({ playerId, roomId }: GameOverlayProps) {
           <span className="text-zinc-400 uppercase tracking-wider">{status}</span>
         </div>
 
-        {/* Right: RTT and info */}
+        {/* Right: Room and player info */}
         <div className="flex items-center gap-3 bg-black/50 backdrop-blur-sm px-3 py-1.5 rounded-full border border-white/10">
-          <span className="text-zinc-500">
-            RTT: <span className="text-zinc-300 tabular-nums">{rtt.toFixed(0)}ms</span>
-          </span>
-          <span className="text-zinc-600">|</span>
           <span className="text-zinc-500">
             Room: <span className="text-zinc-300">{roomId}</span>
           </span>

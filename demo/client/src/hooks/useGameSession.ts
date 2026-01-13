@@ -38,7 +38,7 @@ export function useGameSession({
   const sessionRef = useRef<AnyGameSession | null>(null);
   const keyboardRef = useRef<KeyboardState | null>(null);
   const mousePos = useMouseInput(canvasRef);
-  const { setStatus, setRtt, setError } = useGameStore();
+  const { setStatus, setError } = useGameStore();
 
   useEffect(() => {
     // Get the game definition
@@ -64,9 +64,6 @@ export function useGameSession({
     const keyboard = new KeyboardState();
     keyboard.attach();
     keyboardRef.current = keyboard;
-
-    // Track RTT
-    let rttInterval: ReturnType<typeof setInterval> | null = null;
 
     // Connect to the game
     setStatus("connecting");
@@ -114,7 +111,6 @@ export function useGameSession({
           },
           onDisconnect: () => {
             setStatus("disconnected");
-            if (rttInterval) clearInterval(rttInterval);
           },
           onError: (e) => {
             console.error("WebSocket error:", e);
@@ -124,13 +120,6 @@ export function useGameSession({
 
         sessionRef.current = session;
         setStatus("connected");
-
-        // TODO: RTT tracking is not yet exposed by tickframe
-        // For now, just set a placeholder
-        rttInterval = setInterval(() => {
-          // RTT not available yet - would need to be exposed by tickframe
-          setRtt(0);
-        }, 1000);
       } catch (err) {
         console.error("Failed to connect:", err);
         setError(err instanceof Error ? err.message : "Connection failed");
@@ -141,7 +130,6 @@ export function useGameSession({
 
     // Cleanup on unmount
     return () => {
-      if (rttInterval) clearInterval(rttInterval);
       keyboard.detach();
       sessionRef.current?.disconnect();
       sessionRef.current = null;
@@ -155,7 +143,6 @@ export function useGameSession({
     canvasRef,
     mousePos,
     setStatus,
-    setRtt,
     setError,
   ]);
 
