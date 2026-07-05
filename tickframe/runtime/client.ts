@@ -304,9 +304,9 @@ export class ClientRuntime<
    *
    * This is called when we receive server state for a past tick:
    * 1. Reconcile: Use server state as base for resimulation
-   * 2. Resimulate: Re-apply local inputs from serverTick to currentTick
-   * 3. Restore: Reset non-owned objects to server state (they may have drifted)
-   * 4. Update: Set the result as our current state
+   * 2. Resimulate: Re-apply local inputs from serverTick to currentTick,
+   *    restoring non-owned objects before each tick to prevent drift
+   * 3. Update: Set the result as our current state
    */
   private reconcileAndResimulate(
     serverTick: number,
@@ -328,6 +328,8 @@ export class ClientRuntime<
     // Step 2: Resimulate from server tick + 1 to current tick
     // The server state already has inputs for serverTick applied, so we
     // start from the next tick to avoid double-applying inputs.
+    // We restore non-owned objects before each tick to keep them at their
+    // server-authoritative positions during collision/interactions.
     if (serverTick + 1 < this.currentTick) {
       resimulate({
         applyInputFn: this.applyInputFn,
@@ -338,6 +340,17 @@ export class ClientRuntime<
         state: reconciledState,
         fromTick: serverTick + 1,
         toTick: this.currentTick,
+        beforeTick: (_tick, state) => {
+          // Restore non-owned objects to server state before each tick.
+          // This keeps remote players at their authoritative positions during
+          // collision resolution, preventing drift and misprediction.
+          restoreNonOwned({
+            schema: this.schema,
+            target: state,
+            source: serverState,
+            playerId: this.playerId,
+          });
+        },
         onTick: (tick, state) => {
           // Update state buffer with resimulated states
           this.stateBuffer.save(tick, state);
@@ -345,22 +358,12 @@ export class ClientRuntime<
       });
     }
 
-    // Step 3: Restore non-owned objects to server state
-    // During resimulation, non-owned objects may have drifted since we don't have their inputs.
-    // Reset them to the server's authoritative values.
-    restoreNonOwned({
-      schema: this.schema,
-      target: reconciledState,
-      source: serverState,
-      playerId: this.playerId,
-    });
-
     // Preserve client-local renderOnly state across reconciliation/resimulation.
     // (renderOnly is frame-driven and should not be taken from server state.)
     copyRenderOnlyFields(this.schema, reconciledState, oldClientState);
     ensureRenderOnlyInitialized(this.schema, reconciledState);
 
-    // Step 4: Update current state
+    // Step 3: Update current state
     this.currState = reconciledState;
   }
 
@@ -488,10 +491,11 @@ export class ClientRuntime<
 
   /**
    * Advance the simulation by one tick.
-   * Applies inputs, runs the tick function, restores non-owned state, saves to buffer.
+   * Restores non-owned state first, then applies inputs and runs the tick function.
    *
    * For owned objects: predicted based on local inputs.
-   * For non-owned objects: restored to last known server state after tick runs.
+   * For non-owned objects: kept at last known server state during the tick, so collision
+   * and other interactions use their authoritative positions.
    *
    * @throws {Error} If called before isReady is true.
    * @throws {ValidationError} If the tick function produces invalid state.
@@ -510,6 +514,16 @@ export class ClientRuntime<
 
     // Save current state as previous before advancing
     this.prevState = structuredClone(this.currState);
+
+    // Restore non-owned objects to server state BEFORE running tick.
+    // This ensures that collision and other interactions use the authoritative positions
+    // of remote players, not drifted/predicted positions.
+    restoreNonOwned({
+      schema: this.schema,
+      target: this.currState,
+      source: this.lastServerState,
+      playerId: this.playerId,
+    });
 
     // Gather inputs for this tick (client only has local player's input)
     const inputs: PlayerInput<Infer<I>>[] = [];
@@ -539,16 +553,6 @@ export class ClientRuntime<
       this.config
     );
     this.schema.assertValid(this.currState);
-
-    // Restore non-owned objects to server state
-    // The tick function may have modified non-owned objects, but we don't have their inputs
-    // so those predictions are unreliable. Reset them to the last known server values.
-    restoreNonOwned({
-      schema: this.schema,
-      target: this.currState,
-      source: this.lastServerState,
-      playerId: this.playerId,
-    });
 
     // Save state to buffer for rollback/reconciliation
     this.stateBuffer.save(this.currentTick, this.currState);

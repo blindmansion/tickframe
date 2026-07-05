@@ -89,6 +89,15 @@ export interface ResimulateOptions<S extends AnySchema, I, C> {
   toTick: number;
 
   /**
+   * Optional callback invoked before each tick runs.
+   * Useful for restoring non-owned state to prevent drift during resimulation.
+   *
+   * @param tick - The tick about to run
+   * @param state - The current state (can be mutated)
+   */
+  beforeTick?: (tick: number, state: S["_type"]) => void;
+
+  /**
    * Optional callback invoked after each tick completes.
    * Useful for saving intermediate states to a buffer.
    *
@@ -142,12 +151,15 @@ export interface ResimulateResult {
 export function resimulate<S extends AnySchema, I, C>(
   options: ResimulateOptions<S, I, C>
 ): ResimulateResult {
-  const { applyInputFn, tickFn, inputBuffers, config, state, fromTick, toTick, onTick } =
+  const { applyInputFn, tickFn, inputBuffers, config, state, fromTick, toTick, beforeTick, onTick } =
     options;
 
   let ticksSimulated = 0;
 
   for (let tick = fromTick; tick < toTick; tick++) {
+    // Invoke optional before-tick callback (e.g., restore non-owned state)
+    beforeTick?.(tick, state);
+
     // Gather inputs for this tick from all buffers
     const inputs = gatherInputs(inputBuffers, tick);
 
