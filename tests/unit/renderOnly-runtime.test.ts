@@ -1,5 +1,6 @@
 import { describe, it, expect } from "bun:test";
 import { schema, number, map } from "tickframe";
+import type { Infer } from "tickframe";
 import { restoreNonOwned } from "tickframe/simulation/reconciliation";
 import { interpolateForRender } from "tickframe/simulation/interpolation";
 import { ClientRuntime } from "tickframe/runtime/client";
@@ -136,18 +137,20 @@ describe("renderOnly runtime behavior", () => {
     };
 
     // Server snapshots do not include renderOnly fields (they decode as undefined).
+    // Cast to the inferred state type since the runtime treats decoded server
+    // state as complete even though renderOnly fields are absent.
     const prevServer = {
       players: new Map([
         ["p1", { x: 0, anim: undefined }],
         ["p2", { x: 10, anim: undefined }],
       ]),
-    };
+    } as unknown as Infer<typeof gameSchema>;
     const currServer = {
       players: new Map([
         ["p1", { x: 0, anim: undefined }],
         ["p2", { x: 20, anim: undefined }],
       ]),
-    };
+    } as unknown as Infer<typeof gameSchema>;
 
     const out = interpolateForRender(gameSchema, {
       playerId: "p1",

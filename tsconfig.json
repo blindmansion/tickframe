@@ -30,5 +30,8 @@
     "noUnusedLocals": false,
     "noUnusedParameters": false,
     "noPropertyAccessFromIndexSignature": false
-  }
+  },
+  // The demo is a separate, experimental workspace with its own tsconfigs.
+  // Exclude it so the library's type check only covers tickframe/ and tests/.
+  "exclude": ["demo", "node_modules"]
 }
